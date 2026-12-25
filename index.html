@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>كوكب مريم</title>
+<meta name="claude:search" content="لعبة موبايل ثلاثية الأبعاد على كوكب وردي صغير: تجمعين المكونات، تطبخين باللمس، وتطعمين ببغاء اسمه بوبو. A cozy pastel 3D tiny-planet cooking game in Arabic, played by touch, with a parrot, a house to furnish and a daily question.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2B2145">
+<meta name="description" content="كوكب صغير نايم، ينتظر لمسة.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="كوكب مريم">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="vendor/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app" class="space">
+  <div class="sky-day" aria-hidden="true"></div>
+  <div class="sky-night" aria-hidden="true"></div>
+  <canvas id="world" aria-label="كوكب مريم ثلاثي الأبعاد"></canvas>
+  <div id="marks" aria-hidden="true"></div>
+  <button id="bubble" hidden></button>
+
+  <section id="title">
+    <h1>كوكب مريم</h1>
+    <p id="title-sub">لحظة، النجوم دترتب نفسها...</p>
+  </section>
+
+  <div id="hud" hidden>
+    <div class="top">
+      <button class="pill" id="b-sky"><svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M1-3C4-18 18-24 22-16 24-6 14 1 3 1 12 2 17 9 13 16 7 21 1 12 0 4-1 12-7 21-13 16-17 9-12 2-3 1-14 1-24-6-22-16-18-24-4-18-1-3Z"/><path d="M0-9V12M0-9L-5-19M0-9L5-19" fill="none"/></svg><span id="flies">0</span><span class="vh">فراشة</span></button>
+      <button class="round" id="b-menu" aria-label="القائمة"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    </div>
+    <button id="quest"><span class="q-face"></span><span class="q-main"><b></b><span class="q-items"></span></span><span class="q-go"></span></button>
+    <nav id="dock" aria-label="أماكن الكوكب"></nav>
+  </div>
+
+  <div id="turn"><p>دوّري الموبايل حتى نشوف الكوكب كله.</p></div>
+</main>
+<noscript>اللعبة تحتاج JavaScript حتى تشتغل.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
