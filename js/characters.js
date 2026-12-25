@@ -93,12 +93,24 @@ export function makeBobo(mat) {
   } };
 }
 export function makeMalak(mat) { const m = new T.Mesh(geo('k.body'), mat); m.castShadow = true; return m; }
+// عيون دودي وحمرة خفيفة. الحواجب واللحية والشعر منحوتين (tools/sculpt/doody.py)
+function paintDoody() {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round';
+  for (const s of [-1, 1]) {
+    let k = g.createRadialGradient(X(s * .165), Y(1.128), 0, X(s * .165), Y(1.128), 95); k.addColorStop(0, 'rgba(226,96,84,.34)'); k.addColorStop(1, 'rgba(226,96,84,0)'); g.fillStyle = k; g.fillRect(0, 0, S, S);
+    g.save(); g.translate(X(s * .108), Y(1.198)); g.scale(s * 1.2, 1.18);
+    const eye = new Path2D('M-90 18C-78-46-42-84 8-88 56-90 90-54 98-8 82 42 50 72 2 74-48 74-82 52-90 18Z'), ix = -2, iy = -4;
+    g.save(); g.fillStyle = '#FFFDFB'; g.fill(eye); g.clip(eye); k = g.createRadialGradient(ix, iy + 26, 6, ix, iy, 76); k.addColorStop(0, '#A2683C'); k.addColorStop(.45, '#623A20'); k.addColorStop(.85, '#2C170D'); k.addColorStop(1, '#170A06'); g.fillStyle = k; g.beginPath(); g.ellipse(ix, iy, 62, 74, 0, 0, 7); g.fill();
+    g.fillStyle = '#120705'; g.beginPath(); g.ellipse(ix, iy - 2, 29, 36, 0, 0, 7); g.fill(); k = g.createLinearGradient(0, -90, 0, -26); k.addColorStop(0, 'rgba(46,20,20,.7)'); k.addColorStop(1, 'rgba(46,20,20,0)'); g.fillStyle = k; g.fillRect(-110, -96, 220, 76);
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(ix - s * 22, iy - 30, 17, 21, s * .3, 0, 7); g.fill(); g.beginPath(); g.ellipse(ix + s * 22, iy + 30, 9, 11, 0, 0, 7); g.fill(); g.restore();
+    g.fillStyle = '#1C1011'; g.fill(new Path2D('M-98 26C-90-54-50-102 10-106 68-106 104-62 112-2 102 2 96-2 92-10 80-52 50-78 8-76-40-74-74-38-86 22-88 32-96 34-98 26Z')); // جفن ثخين
+    g.strokeStyle = 'rgba(120,66,52,.55)'; g.lineWidth = 6; g.beginPath(); g.moveTo(-44, 82); g.quadraticCurveTo(8, 100, 56, 74); g.stroke(); g.restore();
+  }
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
+}
 export function makeDoody(mat) {
   const g = new T.Group(), m = new T.Mesh(geo('d.body'), mat); m.castShadow = true; g.add(m);
-  const c = document.createElement('canvas'); c.width = c.height = 512; const q = c.getContext('2d'); q.lineCap = 'round';
-  for (const s of [-1, 1]) { q.save(); q.translate(256 + s * 88, 250); const k = q.createRadialGradient(0, 18, 4, 0, 0, 52); k.addColorStop(0, '#7A4527'); k.addColorStop(1, '#1D0E08'); q.fillStyle = k; q.beginPath(); q.ellipse(0, 0, 33, 45, 0, 0, 7); q.fill(); q.fillStyle = '#fff'; q.beginPath(); q.arc(10, -17, 11, 0, 7); q.fill(); q.beginPath(); q.arc(-10, 17, 5, 0, 7); q.fill(); q.strokeStyle = '#1F141A'; q.lineWidth = 15; q.beginPath(); q.moveTo(-42, -84); q.quadraticCurveTo(0, -104, 44, -82); q.stroke(); q.restore(); q.fillStyle = 'rgba(240,120,120,.32)'; q.beginPath(); q.ellipse(256 + s * 128, 322, 36, 21, 0, 0, 7); q.fill(); }
-  q.strokeStyle = '#A8404F'; q.lineWidth = 11; q.beginPath(); q.moveTo(214, 352); q.quadraticCurveTo(256, 392, 298, 352); q.stroke();
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const f = new T.Mesh(new T.SphereGeometry(.297, 26, 20, Math.PI / 2 - .85, 1.7, Math.PI / 2 - .75, 1.5), new T.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); f.position.set(0, 1.165, .012); f.scale.set(.98, .95, .99); f.renderOrder = 2; g.add(f);
+  const h = new T.Mesh(geo('d.head'), mat); h.castShadow = true; g.add(h); const f = new T.Mesh(geo('d.face'), new T.MeshBasicMaterial({ map: paintDoody(), transparent: true, depthWrite: false })); f.renderOrder = 2; g.add(f);
   const glass = new T.Mesh(new T.SphereGeometry(.46, 30, 22), new T.MeshBasicMaterial({ color: '#DDF2FF', transparent: true, opacity: .13, depthWrite: false })); glass.position.y = 1.22; glass.renderOrder = 3; g.add(glass);
   const ring = new T.Mesh(new T.TorusGeometry(.462, .02, 10, 44), new T.MeshBasicMaterial({ color: '#fff' })); ring.position.y = 1.22; g.add(ring); return g;
 }

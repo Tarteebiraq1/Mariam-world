@@ -32,5 +32,5 @@ Settings ← Pages ← Source: **Deploy from a branch** ← الفرع `main` و
 
 `js/main.js` القصة، `js/world.js` الكوكب، `js/props.js` و`js/characters.js` المجسمات، `js/models.js` تحميل المنحوتات ومادتها، `js/kitchen.js` الطبخ، `js/house.js` البيت، `js/ui.js` النوافذ، `js/audio.js` الأصوات، `js/save.js` الحفظ.
 
-الشخصيات والأكل منحوتة بالكود: `tools/sculpt/people.py` و`food.py` يطلعون `assets/*.bin` (يحتاجون numpy وscikit-image وfast-simplification)، و`tools/icons.py` يصور منها `assets/ui`.
+الشخصيات والأكل منحوتة بالكود: `tools/sculpt/people.py` (وراس دودي بـ `doody.py`) و`food.py` يطلعون `assets/*.bin` (يحتاجون numpy وscikit-image وfast-simplification)، و`tools/icons.py` يصور منها `assets/ui`.
 `vendor/three.js` نسخة مختصرة من three.js 0.188 (MIT)، مبنية من `tools/three-entry.js` بـ esbuild. الخط Baloo Bhaijaan 2 (OFL).

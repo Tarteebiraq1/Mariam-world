@@ -127,6 +127,13 @@ def build(parts, ao=True, bones=0, aos=.045, tint=(.60, .38, .46), scene=None):
     for r in out: F.append(r['f'] + o); o += len(r['p'])
     M = {k: np.concatenate([r[k] for r in out]) for k in out[0] if k != 'f'}; M['f'] = np.concatenate(F); return M
 
+def mask(skull, n=30):
+    """شبكة ملتصقة بالجلد ننرسم عليها العيون: x من -.25 لـ .25 وy من .93 لـ 1.39 (نفس مقاس الرسم بـ characters.js)"""
+    X, Y = np.meshgrid(np.linspace(-.25, .25, n), np.linspace(.93, 1.39, n)); P = np.stack([X.ravel(), Y.ravel(), np.full(n * n, .46)], 1)
+    for _ in range(60): P[:, 2] -= np.clip(skull.d(P, pad=.5), -.02, .08)
+    N = skull.grad(P); P = P + N * .0035; I = np.arange(n * n).reshape(n, n); q = lambda a: a.ravel(); F = np.concatenate([np.stack([q(I[:-1, :-1]), q(I[:-1, 1:]), q(I[1:, 1:])], 1), np.stack([q(I[:-1, :-1]), q(I[1:, 1:]), q(I[1:, :-1])], 1)])
+    return dict(p=P, n=N, c=np.ones_like(P), f=F), np.stack([(X.ravel() + .25) / .5, (Y.ravel() - .93) / .46], 1)
+
 class Pack:
     def __init__(s): s.bin, s.man = bytearray(), {}
     def add(s, name, M, uv=None):

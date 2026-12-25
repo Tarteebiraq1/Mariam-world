@@ -1,6 +1,7 @@
 """مريم، بوبو، ملاك، دودي. شغّله: python3 tools/sculpt/people.py"""
 import sys, os; sys.path.insert(0, os.path.dirname(__file__))
 from sdf import *
+import doody
 K = Pack(); PM = (-1, 1)
 SKIN, SKT = '#F9CDB6', '#FFE3D3'
 
@@ -102,10 +103,7 @@ if __name__ == '__main__':
     for i, a in enumerate(np.linspace(-1.75, 1.75, 9)): c, d = onhair(np.sin(a), .62 - .10 * abs(a), np.cos(a), .012); R = basis(d); fl.append((i, [ell(c + R[:, 0] * np.cos(t) * .034 + R[:, 1] * np.sin(t) * .034, (.026, .026, .012), R=R, k=.006) for t in np.arange(5) * 1.2566])); fc.append(ell(c + d * .010, (.016, .016, .012), R=R)); lf.append(ell(c + R[:, 0] * .06 - d * .006, (.034, .017, .009), R=R))
     K.add('h.flowers', build([Part([q for i, f in fl if i % 3 == k for q in f], *cc, tris=900, h=.0062, hide=False) for k, cc in enumerate((('#F27C9D', '#FFC1D1'), ('#FFFFFF', '#FFFFFF'), ('#B794EA', '#E0CDFB')))] + [Part(fc, '#F5B62E', '#FFE27A', tris=500, h=.0055, hide=False), Part(lf, '#4FA96B', '#9BDE9A', tris=700, h=.006, hide=False)], aos=.02))
     # قناع الوجه: شبكة ملتصقة بالجلد ننرسم عليها العيون والابتسامة
-    n = 30; u = np.linspace(-.25, .25, n); w = np.linspace(.93, 1.39, n); X, Y = np.meshgrid(u, w); P = np.stack([X.ravel(), Y.ravel(), np.full(n * n, .46)], 1)
-    for _ in range(60): P[:, 2] -= np.clip(skull.d(P, pad=.5), -.02, .08)
-    N = skull.grad(P); P = P + N * .0035; I = np.arange(n * n).reshape(n, n); q = lambda a: a.ravel(); F = np.concatenate([np.stack([q(I[:-1, :-1]), q(I[:-1, 1:]), q(I[1:, 1:])], 1), np.stack([q(I[:-1, :-1]), q(I[1:, 1:]), q(I[1:, :-1])], 1)])
-    K.add('m.face', dict(p=P, n=N, c=np.ones_like(P), f=F), uv=np.stack([(X.ravel() + .25) / .5, (Y.ravel() - .93) / .46], 1))
+    face, uv = mask(skull); K.add('m.face', face, uv=uv)
 
     # ---------- بوبو ----------
     PK, PT, RD = '#F47C9E', '#FFB9CB', '#E23E66'
@@ -133,7 +131,6 @@ if __name__ == '__main__':
     # ---------- دودي ----------
     suit = [cone((0, .42, 0), (0, .72, 0), .205, .18, k=.05, sc=(1.05, 1, .88))]
     for s in PM: suit += [cone((s * .17, .76, 0), (s * .3, .57, .03), .085, .08, k=.045), cone((s * .3, .57, .03), (s * .36, .45, .08), .08, .072, k=.03), cone((s * .1, .36, 0), (s * .105, .14, .01), .11, .098, k=.05)]
-    dh = [ell((0, 1.235, -.01), (.3, .295, .285)), ell((0, 1.115, .03), (.255, .19, .23), k=.12), ell((0, 1.02, .08), (.12, .08, .12), k=.1)]
-    K.add('d.body', build([Part(suit, '#DDE5F8', '#FFFFFF', tris=3600, h=.011), Part([tor((0, .865, 0), .17, .05), *[tor((s * .335, .5, .055), .068, .026, R=rot(25, 0, s * 30)) for s in PM]], '#7F9BE0', '#A9BFF2', tris=1500), Part([ell((s * .378, .41, .1), (.06, .065, .055)) for s in PM] + [ell((s * .108, .065, .035), (.1, .07, .14)) for s in PM], '#7F9BE0', '#9CB3EE', tris=1300, h=.011), Part([box((0, .62, -.2), (.14, .17, .06), r=.045)], '#7F9BE0', '#A9BFF2', tris=600), Part([ell((s * .026, .665, .175), (.034, .034, .02), k=.01) for s in PM] + [cone((0, .655, .18), (0, .612, .188), .034, .006, k=.012, sc=(1, 1, .6))], '#E8476F', '#FF7F9C', tris=400, h=.007),
-        Part(dh, SKIN, SKT, tris=2200), Part([ell((0, 1.29, -.035), (.325, .285, .305)), ell((0, 1.09, .39), (.24, .235, .28), k=.03, op='sub'), *[tube([(s * .02 - .04, 1.545, .1), (s * .13 - .03, 1.47, .25), (s * .25, 1.35, .2)], (.05, .06, .022), k=.016, n=10) for s in PM], tube([(-.06, 1.55, .1), (.03, 1.47, .285), (.12, 1.4, .29)], (.05, .055, .015), k=.016, n=10)], '#1D151B', '#4B3742', tris=2400, h=.0115)]))
+    K.add('d.body', build([Part(suit, '#DDE5F8', '#FFFFFF', tris=3600, h=.011), Part([tor((0, .865, 0), .17, .05), *[tor((s * .335, .5, .055), .068, .026, R=rot(25, 0, s * 30)) for s in PM]], '#7F9BE0', '#A9BFF2', tris=1500), Part([ell((s * .378, .41, .1), (.06, .065, .055)) for s in PM] + [ell((s * .108, .065, .035), (.1, .07, .14)) for s in PM], '#7F9BE0', '#9CB3EE', tris=1300, h=.011), Part([box((0, .62, -.2), (.14, .17, .06), r=.045)], '#7F9BE0', '#A9BFF2', tris=600), Part([ell((s * .026, .665, .175), (.034, .034, .02), k=.01) for s in PM] + [cone((0, .655, .18), (0, .612, .188), .034, .006, k=.012, sc=(1, 1, .6))], '#E8476F', '#FF7F9C', tris=400, h=.007)]))
+    K.add('d.head', doody.head()); face, uv = mask(doody.skull); K.add('d.face', face, uv=uv)
     K.save(os.path.join(os.path.dirname(__file__), '../../assets/people'))

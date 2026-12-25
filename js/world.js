@@ -316,6 +316,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     for (const f of puffs) if (f.t < 1) { f.t += dt * 1.1; f.m.position.copy(f.o).addScaledVector(f.v, f.t); f.m.scale.setScalar(Math.sin(Math.min(1, f.t) * Math.PI) * .52); f.m.rotation.y = f.t * 4; if (f.t >= 1) f.m.visible = false; }
     if (S.mail) { S.mail.t += dt / 2.6; const t = Math.min(1, S.mail.t), k = 1 - (1 - t) ** 2; tmp.copy(S.mail.c.getPoint(k)); mail.lookAt(S.mail.c.getPoint(Math.min(1, k + .02))); mail.position.copy(tmp); if (t >= 1) { mail.visible = false; const f = S.mail.done; S.mail = null; burst(tmp, 5); f(); } }
     egg.rotation.z = Math.sin(time * 40) * .14 * Math.max(0, S.eggShake || 0) + Math.sin(time * 2.3) * .025; if (S.eggShake > 0) S.eggShake -= dt; if (S.hatch !== undefined) { S.hatch += dt; const k = S.hatch; eggTop.position.set(k * .9, k * 2.6 - k * k * 4.6, k * .5); eggTop.rotation.set(k * 3, 0, -k * 4); eggTop.scale.setScalar(Math.max(.001, 1 - k * .7)); if (k > 1.3) { egg.visible = false; S.hatch = undefined; } }
+    if (S.dAt) { tmp.copy(localUp).sub(S.dAt).applyQuaternion(dq.setFromUnitVectors(UP, S.dAt).invert()); const to = Math.atan2(tmp.x, tmp.z); S.dYaw += Math.atan2(Math.sin(to - S.dYaw), Math.cos(to - S.dYaw)) * Math.min(1, dt * 3); place(S.dAt, S.dYaw, 1, doody.matrix); } // دودي يباوع على مريم وين ما تروح
     if (S.doody) { S.doody.t = Math.min(1, S.doody.t + dt / S.doody.dur); const k = 1 - S.doody.t; tmp.copy(curve.getPoint(k)); doody.position.copy(tmp); doody.position.y += .15 + Math.abs(Math.sin(time * 9)) * .08 * (k > .002); doody.scale.setScalar(1.12 - k * .75); doody.rotation.y = -.1; if (S.doody.t >= 1) { const f = S.doody.done; S.doody = null; f(); } }
 
     S.zoom += (S.zoomTo - S.zoom) * Math.min(1, dt * 8);
@@ -374,7 +375,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     party(on) { conf.visible = on; }, table(on) { tableMesh.visible = on; },
     night(on) { S.night = on; }, doodyWalk(dur = 6) { doody.visible = true; return new Promise(done => { S.doody = { t: 0, dur, done }; }); }, doodyHide() { doody.visible = false; },
     doodyStay() { doody.visible = true; doody.position.copy(curve.getPoint(0)); doody.position.y += .15; doody.scale.setScalar(1.12); },
-    doodyHome() { const h = at(38.5, 160); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.0, doody.matrix); if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
+    doodyHome() { const h = at(38.5, 160); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.0, doody.matrix); S.dAt = h; S.dYaw = 2.6; if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
     headPos: () => girl.group.position.clone().add(new T.Vector3(0, 1.75, 0)), setHat: h => girl.setHat(h), doodyPos: () => doody.position.clone().add(new T.Vector3(0, 1.9, 0)),
   };
   return api;
