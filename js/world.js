@@ -236,7 +236,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   const along = (o, dt) => { o.t = Math.min(1, o.t + dt / o.dur); const k = o.t, p = o.c.getPoint(k), g = o.c.getTangent(Math.min(.999, k)); if (k >= 1 && o.done) { const f = o.done; o.done = null; f(); } return [p.x, p.z, Math.atan2(g.x, g.z), k < 1 ? o.speed : 0]; };
   function duetStep(dt) {
     if (du.tw) { const w = du.tw; w.t = Math.min(1, w.t + dt / w.dur); const e = w.lin ? w.t : eio(w.t); for (const k in w.to) du.v[k] = w.from[k] + (w.to[k] - w.from[k]) * e; if (w.t >= 1) { du.tw = null; w.done(); } }
-    const v = du.v, dx = Math.cos(v.phi), dz = Math.sin(v.phi), sc = doody.scale.x, base = Math.atan2(dx, dz); let gx = v.x - dx * v.D / 2, gz = v.z - dz * v.D / 2, gr = base - v.open, gs = v.step, px = v.x + dx * v.D / 2, pz = v.z + dz * v.D / 2, pr = base + Math.PI + v.open, ps = v.step;
+    const v = du.v, dx = Math.cos(v.phi), dz = Math.sin(v.phi), sc = doody.scale.x, base = Math.atan2(dx, dz); let gx = v.x - dx * v.D / 2, gz = v.z - dz * v.D / 2, gr = base - v.open - v.og, gs = v.step, px = v.x + dx * v.D / 2, pz = v.z + dz * v.D / 2, pr = base + Math.PI + v.open, ps = v.step;
     if (du.pg) [gx, gz, gr, gs] = along(du.pg, dt); if (du.pd) [px, pz, pr, ps] = along(du.pd, dt);
     const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, dt * 9); S.gx = gx; S.gz = gz; S.yaw += turn(S.yaw, gr); S.yawTo = S.yaw; S.speed = gs; du.gy = gyAt(gx, gz);
     if (!S.doody) { doody.position.set(px, gyAt(px, pz) + .02, pz); doody.rotation.set(0, doody.rotation.y + turn(doody.rotation.y, pr), 0); }
@@ -244,7 +244,9 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     const cx = v.x, cz = v.z, y = gyAt(cx, cz) + .60, nx = dz, nz = -dx, w = .15; const sway = Math.sin(time * 2.1) * .03 * v.step;
     poseG.R.set(cx + nx * w, y + sway, cz + nz * w); poseG.L.set(cx - nx * w, y - sway, cz - nz * w); poseD.L.copy(poseG.R); poseD.R.copy(poseG.L);
     if (v.up) { const hx = px - dx * .30 * sc, hz = pz - dz * .30 * sc, hy = gyAt(px, pz) + .90 * sc; for (const q of [poseG.L, poseD.R]) { q.x += (hx - q.x) * v.up; q.y += (hy - q.y) * v.up; q.z += (hz - q.z) * v.up; } }
-    Object.assign(poseG, { k: v.hold, lean: v.lean * .13, nod: -v.lean * .16, tilt: v.lean * .14, tip: v.pop * .055, pop: v.pop }); Object.assign(poseD, { k: v.hold, lean: v.lean * .20 + v.up * .20, nod: v.lean * .02 + v.up * .16, tilt: v.lean * .14, tip: -v.up * .05, pop: 0 }); girl.pose = poseG;
+    if (v.hug) { const gy = gyAt(gx, gz), py = gyAt(px, pz), mv = (q, x, y, z) => { q.x += (x - q.x) * v.hug; q.y += (y - q.y) * v.hug; q.z += (z - q.z) * v.hug; }; // هو يحضن خصرها، وهي إيديها على صدره
+      mv(poseD.L, gx + nx * .21, gy + .60, gz + nz * .21); mv(poseD.R, gx - nx * .21, gy + .60, gz - nz * .21); mv(poseG.R, px - dx * .19 * sc + nx * .12, py + .74 * sc, pz - dz * .19 * sc + nz * .12); mv(poseG.L, px - dx * .19 * sc - nx * .12, py + .74 * sc, pz - dz * .19 * sc - nz * .12); }
+    Object.assign(poseG, { tuck: v.hug, k: v.hold, lean: v.lean * .13, nod: -v.lean * .16, tilt: v.lean * .14 + v.tilt, tip: v.pop * .055, pop: v.pop }); Object.assign(poseD, { k: v.hold, lean: v.lean * .20 + v.up * .20, nod: v.lean * .02 + v.up * .16, tilt: v.lean * .14 + v.tilt, tip: -v.up * .05, pop: 0 }); girl.pose = poseG;
     uniforms.uFoc.value.set(cx, y + .5, cz); glow.visible = du.lit > .01; glow.position.set(cx, y + .6, cz - .5); glow.scale.setScalar(du.lit * (3.6 + Math.sin(time * 3) * .15)); glow.material.opacity = du.lit * .42;
   }
   function skyStep(dt) {
@@ -414,7 +416,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     night(on) { S.night = on; }, doodyWalk(dur = 6) { doody.visible = true; return new Promise(done => { S.doody = { t: 0, dur, done }; }); }, doodyHide() { doody.visible = false; },
     doodyStay() { doody.visible = true; doody.position.copy(curve.getPoint(0)); doody.position.y += .15; doody.scale.setScalar(1.12); },
     // مشهد النهاية
-    duetOn(x, z) { du.on = true; du.mood = 'open'; du.lit = 0; du.v = { x, z, phi: 0, D: 1.3, open: .55, hold: 0, up: 0, lean: 0, pop: 0, step: 0, ca: .1, cd: 6, ch: 2, cl: 1, lx: 0 }; },
+    duetOn(x, z) { du.on = true; du.mood = 'open'; du.lit = 0; du.v = { x, z, phi: 0, D: 1.3, open: .55, og: 0, hug: 0, tilt: 0, hold: 0, up: 0, lean: 0, pop: 0, step: 0, ca: .1, cd: 6, ch: 2, cl: 1, lx: 0 }; },
     duetOff() { du.on = false; du.pg = du.pd = du.tw = null; girl.pose = null; glow.visible = false; S.gx = S.gz = 0; S.speed = 0; },
     duet(to, dur, lin) { return new Promise(done => { const from = {}; for (const k in to) from[k] = du.v[k]; du.tw = { t: 0, dur, to, from, done, lin }; }); },
     girlPath(pts, dur, speed) { return new Promise(done => { du.pg = { t: 0, dur, speed, done, c: new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z))) }; }); }, doodyPath(pts, dur, speed) { return new Promise(done => { du.pd = { t: 0, dur, speed, done, c: new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z))) }; }); }, pathsOff() { du.pg = du.pd = null; },

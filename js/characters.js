@@ -104,7 +104,7 @@ export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
       g.children[0].position.y += off; hips.rotation.z += roll; head.rotation.set(hx, hy, hz);
       if (this.pose) { const o = this.pose; chest.rotation.x += o.lean; head.rotation.x += o.nod; head.rotation.z += o.tilt; hips.position.y += o.tip; tR.rotation.x += o.pop * .25; sR.rotation.x += o.pop * 1.45; reach(aL, fL, HL, o.L, o.k, o.pole); reach(aR, fR, HR, o.R, o.k, o.pole); }
       lean = lerp(lean, walk * (.07 + run * .20) + off * .7, Math.min(1, dt * 6)); const bob = Math.abs(c) * walk * (.03 + run * .05); // الشعر يطير لوره بعكس الركض
-      back.rotation.set(lean + bob + Math.sin(t * 2.3) * .02 * idle, 0, Math.sin(t * 1.5) * .02 - s * .05 * walk); lockL.rotation.set(-bob * .8 + Math.sin(t * 2.1) * .015 - .01, 0, -lean * .22 + Math.sin(t * 1.7) * .012); lockR.rotation.set(-bob * .8 + Math.sin(t * 2.2 + 1) * .015 - .01, 0, lean * .22 + Math.sin(t * 1.8) * .012); fitCaps();
+      back.rotation.set(lean + bob + Math.sin(t * 2.3) * .02 * idle, 0, Math.sin(t * 1.5) * .02 - s * .05 * walk); lockL.rotation.set(-bob * .8 + Math.sin(t * 2.1) * .015 - .01, 0, -lean * .22 + Math.sin(t * 1.7) * .012); lockR.rotation.set(-bob * .8 + Math.sin(t * 2.2 + 1) * .015 - .01, 0, lean * .22 + Math.sin(t * 1.8) * .012); if (this.pose?.tuck) lockL.rotation.x += this.pose.tuck * .45; fitCaps();
       if (moodT > 0) { moodT -= dt; if (moodT <= 0) mood = 'open'; } let f = mood; if (mood !== 'happy') { if (t > blink) f = 'blink'; if (t > blink + .13) { blink = t + 1.8 + Math.random() * 3.2; f = mood; } } faceMat.map = face(f);
     },
   };
