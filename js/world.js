@@ -332,12 +332,12 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   // ---------- اللمس ----------
   const ptrs = new Map(); let down = null, pinch = 0;
   const xy = e => { const b = canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture?.(e.pointerId); ptrs.set(e.pointerId, xy(e)); if (S.hv) { S.hv.press(); down = { ...xy(e), t: performance.now(), moved: true, hv: true, lx: xy(e).x, ly: xy(e).y }; return; } if (ptrs.size === 1) down = { ...xy(e), t: performance.now(), moved: false }; else { S.drag = null; down = null; const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture?.(e.pointerId); if (e.isPrimary) ptrs.clear(); ptrs.set(e.pointerId, xy(e)); if (S.hv) { S.hv.press(); down = { ...xy(e), moved: true, hv: true, lx: xy(e).x, ly: xy(e).y }; return; } if (ptrs.size === 1) down = { ...xy(e), moved: false }; else { S.drag = null; down = null; const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
   canvas.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, xy(e)); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], n = Math.hypot(a.x - b.x, a.y - b.y); S.zoomTo = Math.min(2.4, Math.max(.7, S.zoomTo * pinch / n)); const an = Math.atan2(a.y - b.y, a.x - b.x); if (S.pa !== undefined && S.cam !== 2) S.cy += Math.atan2(Math.sin(an - S.pa), Math.cos(an - S.pa)); S.pa = an; pinch = n; return; }
     if (down?.hv) { const p = xy(e); S.hv?.move(p.x - down.lx, p.y - down.ly); down.lx = p.x; down.ly = p.y; return; }
     if (down && S.mode === 'ward') { const p = xy(e); S.wy += (p.x - (down.wx ?? down.x)) * .013; down.wx = p.x; down.moved = true; return; }
     if (down) { const p = xy(e), dx = p.x - down.x, dy = p.y - down.y; if (Math.hypot(dx, dy) > 12) down.moved = true; if (down.moved && S.mode === 'play') { const l = Math.hypot(dx, dy); if (l > 74) { down.x += dx * (1 - 74 / l); down.y += dy * (1 - 74 / l); } S.drag = { x: p.x - down.x, y: p.y - down.y, ox: down.x, oy: down.y }; } } });
-  const up = e => { ptrs.delete(e.pointerId); S.drag = null; S.pa = undefined; if (down && !down.moved && performance.now() - down.t < 600 && e.type === 'pointerup') onTap(down.x, down.y); down = null; };
+  const up = e => { ptrs.delete(e.pointerId); S.drag = null; S.pa = undefined; if (down && !down.moved && e.type === 'pointerup') onTap(down.x, down.y); down = null; };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', e => { e.preventDefault(); S.zoomTo = Math.min(2.4, Math.max(.7, S.zoomTo * (1 + e.deltaY * .001))); }, { passive: false });
 
