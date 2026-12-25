@@ -241,7 +241,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, dt * 9); S.gx = gx; S.gz = gz; S.yaw += turn(S.yaw, gr); S.yawTo = S.yaw; S.speed = gs; du.gy = gyAt(gx, gz);
     if (!S.doody) { doody.position.set(px, gyAt(px, pz) + .02, pz); doody.rotation.set(0, doody.rotation.y + turn(doody.rotation.y, pr), 0); }
     // الإيدين تلتقي بالنص. up يرفع إيدها اليمنى لشفايفه
-    const cx = v.x, cz = v.z, y = gyAt(cx, cz) + .60, nx = -dz, nz = dx, w = .15; const sway = Math.sin(time * 2.1) * .03 * v.step;
+    const cx = v.x, cz = v.z, y = gyAt(cx, cz) + .60, nx = dz, nz = -dx, w = .15; const sway = Math.sin(time * 2.1) * .03 * v.step;
     poseG.R.set(cx + nx * w, y + sway, cz + nz * w); poseG.L.set(cx - nx * w, y - sway, cz - nz * w); poseD.L.copy(poseG.R); poseD.R.copy(poseG.L);
     if (v.up) { const hx = px - dx * .30 * sc, hz = pz - dz * .30 * sc, hy = gyAt(px, pz) + .90 * sc; for (const q of [poseG.L, poseD.R]) { q.x += (hx - q.x) * v.up; q.y += (hy - q.y) * v.up; q.z += (hz - q.z) * v.up; } }
     Object.assign(poseG, { k: v.hold, lean: v.lean * .13, nod: -v.lean * .16, tilt: v.lean * .14, tip: v.pop * .055, pop: v.pop }); Object.assign(poseD, { k: v.hold, lean: v.lean * .20 + v.up * .20, nod: v.lean * .02 + v.up * .16, tilt: v.lean * .14, tip: -v.up * .05, pop: 0 }); girl.pose = poseG;
