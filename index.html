@@ -14,6 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preload" href="assets/people.bin" as="fetch" crossorigin>
 <link rel="preload" href="vendor/fonts/baloo-bhaijaan-2-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -30,13 +31,22 @@
     <p id="title-sub">لحظة، النجوم دترتب نفسها...</p>
   </section>
 
+  <div id="joy" aria-hidden="true"><i></i></div>
   <div id="hud" hidden>
     <div class="top">
-      <button class="pill" id="b-sky"><svg viewBox="-24 -24 48 48" aria-hidden="true"><path d="M1-3C4-18 18-24 22-16 24-6 14 1 3 1 12 2 17 9 13 16 7 21 1 12 0 4-1 12-7 21-13 16-17 9-12 2-3 1-14 1-24-6-22-16-18-24-4-18-1-3Z"/><path d="M0-9V12M0-9L-5-19M0-9L5-19" fill="none"/></svg><span id="flies">0</span><span class="vh">فراشة</span></button>
+      <button class="pill" id="b-ward" aria-label="الكنتور"><img src="assets/ui/heart.webp" alt=""><b id="hearts">0</b><small>الكنتور</small></button>
+      <button class="pill" id="b-cam" aria-label="بدّلي الكاميرا"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.4 3.4 0 1 0 0-6.8 3.4 3.4 0 0 0 0 6.8"/></svg><span>ورا مريم</span></button>
       <button class="round" id="b-menu" aria-label="القائمة"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
     </div>
-    <button id="quest"><span class="q-face"></span><span class="q-main"><b></b><span class="q-items"></span></span><span class="q-go"></span></button>
-    <nav id="dock" aria-label="أماكن الكوكب"></nav>
+    <section id="ticket" aria-label="الطلب" hidden><img class="tk-dish" src="assets/ui/dish-rice.webp" alt=""><div class="tk-main"><p><b></b><small></small></p><div class="tk-items"></div></div></section>
+    <nav id="rail" aria-label="أماكن الكوكب">
+      <button id="r-kitchen"><img src="assets/ui/go-kitchen.webp" alt=""><span>المطبخ</span></button>
+      <button id="r-house"><img src="assets/ui/go-house.webp" alt=""><span>بيتي</span></button>
+      <button id="r-ask"><img src="assets/ui/bobo.webp" alt=""><span>سؤال</span></button>
+      <button id="r-sky"><img src="assets/ui/star.webp" alt=""><span>السما</span></button>
+    </nav>
+    <div class="foot"><button id="b-jump" class="round" aria-label="طفري"><svg viewBox="0 0 24 24"><path d="M12 15V4M6.5 9.5L12 4l5.5 5.5M5 20h14"/></svg></button><button id="b-act" class="btn" hidden></button></div>
+    <div id="coach" hidden><p role="status"></p></div>
   </div>
 
   <div id="turn"><p>دوّري الموبايل حتى نشوف الكوكب كله.</p></div>

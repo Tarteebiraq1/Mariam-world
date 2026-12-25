@@ -14,8 +14,9 @@ Settings ← Pages ← Source: **Deploy from a branch** ← الفرع `main` و
 | `content/questions.js` | أسئلة بوبو، سؤال كل يوم. ضيف بآخر القائمة برقم `id` جديد |
 | `content/letters.js` | رسائل دودي بالنجوم، وكلام النهاية |
 | `content/news.js` | رسالة جديدة توصلها أول ما تفتح اللعبة |
-| `content/bobo.js` | كلام بوبو، أسماء الدلع، مشهد الغيرة، مشهد ملاك |
-| `content/recipes.js` | أسماء الأكلات، المكونات، وطلبات دودي |
+| `content/bobo.js` | كلام بوبو، مشهد الغيرة، مشهد ملاك. الدلع (بيبي، باباتي، مريمي) بس لدودي، والفحص يوگف إذا انكتب لغيره |
+| `content/looks.js` | الكنتور: ألوان الهودي والإكسسوارات، وشكد گلب تحتاج كل قطعة |
+| `content/recipes.js` | أسماء الأكلات، المكونات، شلون تنگطف، وطلبات دودي |
 | `content/days.js` | الأيام الخاصة |
 
 بعد أي تعديل: `node tools/check.mjs` يفحص المحتوى.
@@ -29,5 +30,7 @@ Settings ← Pages ← Source: **Deploy from a branch** ← الفرع `main` و
 
 ## الكود
 
-`js/main.js` القصة، `js/world.js` الكوكب، `js/props.js` و`js/characters.js` المجسمات، `js/kitchen.js` الطبخ، `js/art.js` الرسومات، `js/house.js` البيت، `js/ui.js` النوافذ، `js/audio.js` الأصوات، `js/save.js` الحفظ.
+`js/main.js` القصة، `js/world.js` الكوكب، `js/props.js` و`js/characters.js` المجسمات، `js/models.js` تحميل المنحوتات ومادتها، `js/kitchen.js` الطبخ، `js/house.js` البيت، `js/ui.js` النوافذ، `js/audio.js` الأصوات، `js/save.js` الحفظ.
+
+الشخصيات والأكل منحوتة بالكود: `tools/sculpt/people.py` و`food.py` يطلعون `assets/*.bin` (يحتاجون numpy وscikit-image وfast-simplification)، و`tools/icons.py` يصور منها `assets/ui`.
 `vendor/three.js` نسخة مختصرة من three.js 0.188 (MIT)، مبنية من `tools/three-entry.js` بـ esbuild. الخط Baloo Bhaijaan 2 (OFL).

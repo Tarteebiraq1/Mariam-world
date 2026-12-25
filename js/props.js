@@ -209,3 +209,5 @@ export const crops = {
 // ---------- الشخصيات ----------
 export const toonPart = part, toonJoin = join;
 export const shapes = { sph, cyl, cone, cap, box, tor };
+let hg; export const heartGeo = () => { if (hg) return hg; const s = new T.Shape(); s.moveTo(0, -.17); s.bezierCurveTo(-.30, .03, -.19, .21, 0, .085); s.bezierCurveTo(.19, .21, .30, .03, 0, -.17); // گلب منفوخ وناعم
+  let g = new T.ExtrudeGeometry(s, { depth: .03, bevelEnabled: true, bevelSize: .075, bevelThickness: .085, bevelSegments: 3, curveSegments: 7 }); g.deleteAttribute('uv'); g.deleteAttribute('normal'); g.translate(0, 0, -.015); g = T.mergeVertices(g, 1e-3); g.computeVertexNormals(); return hg = part(g, '#DE2F5B', { top: '#FF8FA9' }); };

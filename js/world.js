@@ -1,6 +1,7 @@
 // كوكب مريم 3D: الأرض والبحر والمشي وجمع المكونات والمشاهد.
 import * as T from '../vendor/three.js';
 import * as P from './props.js';
+import { geo as model, clay, softRamp } from './models.js';
 import { makeMaryam, makeBobo, makeMalak, makeDoody } from './characters.js';
 
 const R = 14, UP = new T.Vector3(0, 1, 0);
@@ -46,9 +47,10 @@ vec3 ground(vec3 d){
   return c;
 }`;
 
-const uniforms = { uTime: { value: 0 }, uWake: { value: 0 }, uPond: { value: 0 }, uNight: { value: 0 } };
-function patch(mat, { wind = 0, ground = false, flap = false } = {}) {
-  mat.onBeforeCompile = s => {
+const uniforms = { uTime: { value: 0 }, uWake: { value: 0 }, uPond: { value: 0 }, uNight: { value: 0 }, uC: { value: new T.Vector3(0, R, 0) }, uCut: { value: 1 } };
+function patch(mat, o = {}) { mat.onBeforeCompile = extra(o); mat.customProgramCacheKey = () => JSON.stringify(o); return mat; }
+function extra({ wind = 0, ground = false, flap = false } = {}) {
+  return s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vLP; uniform float uTime;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLP=position;
@@ -56,19 +58,17 @@ function patch(mat, { wind = 0, ground = false, flap = false } = {}) {
         ${wind ? `transformed.x+=sin(uTime*1.6+ph)*${wind.toFixed(3)}*transformed.y*transformed.y; transformed.z+=cos(uTime*1.3+ph)*${(wind * .6).toFixed(3)}*transformed.y*transformed.y;` : ''}
         ${flap ? `float fl=sin(uTime*13.+ph*7.); transformed.y+=abs(position.x)*fl*1.1; transformed.x*=1.-.35*abs(fl);` : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wpp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwpp=instanceMatrix*wpp;\n#endif\nvWP=(modelMatrix*wpp).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vLP; uniform float uWake; uniform float uNight; ${ground ? GROUND : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vLP; uniform float uWake; uniform float uNight; uniform float uCut; uniform vec3 uC; ${ground ? GROUND : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        ${wind === .028 ? `{ vec3 a=vec3(0.,${R}.8,0.), ab=cameraPosition-a; float k=clamp(dot(vWP-a,ab)/dot(ab,ab),0.,1.); float q=length(vWP-a-ab*k); if(k>.06 && q<1.5 && mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; if(k>.06 && q<1.15) discard; }` : ''}`)
+        ${wind === .028 ? `{ vec3 a=vec3(0.,${R}.8,0.), ab=cameraPosition-a; float k=clamp(dot(vWP-a,ab)/dot(ab,ab),0.,1.); float q=length(vWP-a-ab*k); if(uCut>.5 && k>.06 && q<1.5 && mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; if(uCut>.5 && k>.06 && q<1.15) discard; }` : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
-        float wd=distance(vWP,vec3(0.,${R}.,0.)); float wk=1.-smoothstep(uWake-2.,uWake,wd);
+        float wd=distance(vWP,uC); float wk=1.-smoothstep(uWake-2.,uWake,wd);
         vec3 gr=vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*vec3(.5,.46,.66);
         gl_FragColor.rgb=mix(gr,gl_FragColor.rgb,wk);
-        gl_FragColor.rgb+=vec3(1.,.55,.7)*smoothstep(1.6,0.,abs(wd-uWake+1.))*step(.5,uWake)*step(uWake,38.)*.6;
+        gl_FragColor.rgb+=vec3(1.,.55,.7)*smoothstep(1.6,0.,abs(wd-uWake+1.))*step(.5,uWake)*step(uWake,44.)*.8;
         gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.5,.46,.86)+vec3(.02,.012,.05),uNight);`);
     if (ground) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb=ground(normalize(vLP));`);
   };
-  mat.customProgramCacheKey = () => `${wind}|${ground}|${flap}`;
-  return mat;
 }
 
 // أماكن المكونات
@@ -89,11 +89,10 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 1, .1, 140);
   const planet = new T.Group(); scene.add(planet);
 
-  const grad = new T.DataTexture(new Uint8Array([150, 205, 255, 255]), 4, 1, T.RedFormat); grad.minFilter = grad.magFilter = T.NearestFilter; grad.needsUpdate = true;
-  const toon = o => patch(new T.MeshToonMaterial({ vertexColors: true, gradientMap: grad }), o);
-  const mat = toon(), leafMat = toon({ wind: .028 }), flowerMat = toon({ wind: .25 });
+  const grad = softRamp(), toon = o => clay({ lin: true, gloss: .1, sharp: 18, rim: .22, key: JSON.stringify(o || 0), extra: extra(o) });
+  const mat = toon(), leafMat = toon({ wind: .028 }), flowerMat = toon({ wind: .25 }), skin = clay({ gloss: .16, sharp: 28, key: 'skin', extra: extra() }), hair = clay({ gloss: .34, sharp: 48, rim: .18, key: 'hair', extra: extra() }), faceMat = patch(new T.MeshBasicMaterial({ transparent: true, depthWrite: false }));
 
-  scene.add(new T.HemisphereLight('#FFF6F2', '#E9C6DA', 1.75));
+  scene.add(new T.HemisphereLight('#FFF6F2', '#E6BFD6', 1.7));
   const sun = new T.DirectionalLight('#FFF1DC', 2.1); sun.position.set(-9, R + 15, 9); sun.target.position.set(0, R - 2, -3); scene.add(sun, sun.target);
   sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 }); sun.shadow.bias = -.0012; sun.shadow.normalBias = .04; sun.shadow.radius = 2.5;
 
@@ -155,7 +154,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     for (const im of fields) { let n = 0; for (const it of im.items) { if (it.k > .001 && seen(it.dir, 1)) { im.setMatrixAt(n, it.m); it.i = n++; } else it.i = -1; } im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true; }
     for (const s of spots) if (s.kind === 'crop') s.mesh.visible = seen(s.dir, 1);
   }
-  const tmpM = new T.Matrix4(); const live = new Set();
+  const tmpM = new T.Matrix4(), qInv = new T.Matrix4(); const live = new Set();
 
   // ---------- المباني ----------
   const spots = []; // كلشي ينداس عليه
@@ -177,19 +176,22 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   const plankState = Array.from({ length: PL }, (_, i) => { const t = i / (PL - 1), p = curve.getPoint(t), tg = curve.getTangent(t);
     const side = new T.Vector3().crossVectors(tg, UP).normalize(), nrm = new T.Vector3().crossVectors(side, tg).normalize(), m = new T.Matrix4().makeBasis(side, nrm, tg.clone().negate());
     const s = 1.05 - t * .55; m.scale(new T.Vector3(s, s, s)); m.setPosition(p); m.premultiply(new T.Matrix4().makeRotationFromQuaternion(invEnd)); return { m, k: 0, to: 0, delay: 0 }; });
-  const far = new T.Group(); far.position.copy(SKY_PLANET); scene.add(far);
+  const skyG = new T.Group(); scene.add(skyG); const far = new T.Group(); far.position.copy(SKY_PLANET); skyG.add(far);
   const farMat = new T.MeshToonMaterial({ vertexColors: true, gradientMap: grad });
   far.add(new T.Mesh(P.toonJoin(P.toonPart(P.shapes.sph(1.35, 26, 20), '#8FA5E6', { top: '#CFDBFB' }), ...[[.8, .7], [2.2, 1.4], [4, .9], [5.2, 1.7], [3, 2.2]].map(([f, t]) => P.toonPart(P.shapes.sph(.32, 10, 8), '#7C93DB', { p: [Math.sin(t) * Math.sin(f) * 1.2, Math.cos(t) * 1.2, Math.sin(t) * Math.cos(f) * 1.2] })),
     P.toonPart(P.shapes.tor(2, .07, Math.PI * 2, 40), '#FFD3DF', { r: [1.25, .25, 0], s: [1, 1, .4] })), farMat));
 
   // ---------- الشخصيات ----------
-  const girl = makeMaryam(mat, outfit); scene.add(girl.group);
-  const bobo = makeBobo(mat); scene.add(bobo.group); bobo.group.visible = false;
-  const malak = makeMalak(mat); malak.visible = false; scene.add(malak);
-  const doody = makeDoody(mat); doody.visible = false; scene.add(doody);
-  const egg = new T.Mesh(P.toonJoin(P.toonPart(P.shapes.sph(.42, 20, 16), '#F9A9BD', { p: [0, .52, 0], s: [1, 1.28, 1], top: '#FFF0F4' }), ...Array.from({ length: 9 }, (_, i) => P.toonPart(P.shapes.sph(.07, 8, 6), '#E8476F', { p: [Math.cos(i * 2.4) * .39, .3 + i * .055, Math.sin(i * 2.4) * .39], s: [1, 1, .6] })),
-    P.toonPart(P.shapes.tor(.4, .14, Math.PI * 2, 18), '#D9A766', { p: [0, .1, 0], r: [Math.PI / 2, 0, 0], top: '#F0CB8E' })), mat);
-  egg.castShadow = true; egg.visible = false; egg.position.set(0, R + height(UP), -1.5); scene.add(egg);
+  const girl = makeMaryam(skin, hair, faceMat, outfit); scene.add(girl.group);
+  const bobo = makeBobo(skin); scene.add(bobo.group); bobo.group.visible = false;
+  const malak = makeMalak(skin); malak.visible = false; scene.add(malak);
+  const doody = makeDoody(skin); doody.visible = false; scene.add(doody);
+  // البيضة: سطح واحد + تشققات + نصين يطيرون من تفقس
+  const dots = (y0, y1) => Array.from({ length: 12 }, (_, i) => [i * 2.4, .28 + i * .062]).filter(([, y]) => y >= y0 && y < y1).map(([a, y]) => { const r = .42 * Math.sqrt(Math.max(.02, 1 - ((y - .56) / .56) ** 2)); return P.toonPart(P.shapes.sph(.07, 12, 9), '#E8476F', { p: [Math.cos(a) * r, y, Math.sin(a) * r], s: [1, 1, 1] }); });
+  const shell = (t0, t1) => P.toonPart(new T.SphereGeometry(.42, 34, 18, 0, 6.2832, t0, t1), '#F9A9BD', { p: [0, .56, 0], s: [1, 1.3, 1], top: '#FFF0F4' });
+  const egg = new T.Group(), eggTop = new T.Mesh(P.toonJoin(shell(0, 1.45), ...dots(.62, 2)), mat), eggBot = new T.Mesh(P.toonJoin(shell(1.45, 1.7), ...dots(0, .5)), mat), nestM = new T.Mesh(P.toonJoin(...Array.from({ length: 26 }, (_, i) => P.toonPart(P.shapes.cap(.035, .42, 6), i % 2 ? '#D9A766' : '#C08A4A', { p: [Math.cos(i * .7) * (.42 + (i % 3) * .05), .08 + (i % 4) * .055, Math.sin(i * .7) * (.42 + (i % 3) * .05)], r: [Math.PI / 2 + .2 * Math.sin(i), 0, i * .7 + .25], top: '#F2CD93' }))), mat);
+  const crack = [[[-.2, .74], [-.1, .62], [-.02, .74], [.07, .6], [.16, .73]], [[.16, .73], [.24, .62], [.3, .72]], [[-.2, .74], [-.27, .63], [-.33, .7]], [[-.02, .74], [.02, .88], [.1, .95]], [[.07, .6], [.03, .47], [.12, .38]]].map(pts => { const v = []; for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j <= 4; j++) { const x = pts[i][0] + (pts[i + 1][0] - pts[i][0]) * j / 4, y = pts[i][1] + (pts[i + 1][1] - pts[i][1]) * j / 4; v.push(new T.Vector3(x, y, Math.sqrt(Math.max(.001, 1 - (x / .42) ** 2 - ((y - .56) / .546) ** 2)) * .42 + .004)); } const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(v, false, 'catmullrom', .05), 40, .0115, 5), new T.MeshBasicMaterial({ color: '#7A3049' })); m.visible = false; egg.add(m); return m; });
+  egg.add(eggTop, eggBot, nestM); [eggTop, eggBot, nestM].forEach(m => { m.castShadow = true; }); egg.visible = false; egg.scale.setScalar(1.25); scene.add(egg);
   const mail = new T.Mesh(P.plane(), new T.MeshToonMaterial({ vertexColors: true, gradientMap: grad })); mail.visible = false; mail.scale.setScalar(1.1); scene.add(mail);
 
   // ---------- فراشات وبتلات وغيوم ----------
@@ -207,22 +209,35 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   const conf = new T.InstancedMesh(new T.PlaneGeometry(.12, .2), new T.MeshBasicMaterial({ side: T.DoubleSide }), 80); conf.frustumCulled = false; conf.visible = false; scene.add(conf);
   const cf = Array.from({ length: 80 }, (_, i) => { conf.setColorAt(i, new T.Color(flyCols[i % 5])); return { x: (rnd() - .5) * 8, y: 3 + rnd() * 9, z: -5 + rnd() * 9, s: .8 + rnd(), p: rnd() * 6 }; });
   const cloudGeo = P.toonJoin(P.toonPart(P.shapes.sph(1), '#FFE4EC', { s: [1.3, .62, .8], top: '#FFFFFF' }), P.toonPart(P.shapes.sph(.75), '#FFE4EC', { p: [1, -.1, 0], s: [1.2, .6, .8], top: '#FFFFFF' }), P.toonPart(P.shapes.sph(.7), '#FFE4EC', { p: [-1.05, -.12, .1], s: [1.2, .6, .8], top: '#FFFFFF' }));
-  const clouds = [[-5, 7.5, -20, 1], [4.6, 5, -19, .8], [-2, 12, -26, 1.3], [7, 13, -28, 1.2], [0, 3.6, -21, .7]].map(([x, y, z, s]) => { const m = new T.Mesh(cloudGeo, mat); m.position.set(x, R + y, z); m.scale.setScalar(s); m.userData.x = x; scene.add(m); return m; });
+  const clouds = [[-5, 7.5, -20, 1], [4.6, 5, -19, .8], [-2, 12, -26, 1.3], [7, 13, -28, 1.2], [0, 3.6, -21, .7]].map(([x, y, z, s]) => { const m = new T.Mesh(cloudGeo, mat); m.position.set(x, R + y, z); m.scale.setScalar(s); m.userData.x = x; skyG.add(m); return m; });
 
   // نبضات صغيرة: قلوب ونجوم من تلمس شي
-  const puffGeo = P.toonJoin(P.toonPart(P.shapes.sph(.08, 7, 6), '#F0708F', { p: [-.05, .04, 0], s: [1, 1, .6] }), P.toonPart(P.shapes.sph(.08, 7, 6), '#F0708F', { p: [.05, .04, 0], s: [1, 1, .6] }), P.toonPart(P.shapes.cone(.115, .16, 8), '#F0708F', { p: [0, -.06, 0], r: [Math.PI, 0, 0], s: [1, 1, .6] }));
-  const puffs = Array.from({ length: 18 }, () => { const m = new T.Mesh(puffGeo, new T.MeshBasicMaterial({ vertexColors: true })); m.visible = false; scene.add(m); return { m, t: 1 }; });
+  const puffs = Array.from({ length: 18 }, () => { const m = new T.Mesh(P.heartGeo(), mat); m.visible = false; scene.add(m); return { m, t: 1 }; });
   function burst(p, n = 6) { for (const f of puffs) { if (f.t < 1 || !n) continue; n--; f.t = 0; f.o = p.clone(); f.v = new T.Vector3((Math.random() - .5) * 1.6, 1.2 + Math.random(), (Math.random() - .5) * 1.2); f.m.visible = true; } }
 
+  // ---------- المسار المضوي والگلوب ----------
+  const DOTS = 26, trail = new T.InstancedMesh(new T.SphereGeometry(.15, 18, 10).scale(1, .55, 1), new T.MeshBasicMaterial({ color: '#fff' }), DOTS); trail.frustumCulled = false; trail.visible = false; planet.add(trail); for (let i = 0; i < DOTS; i++) trail.setColorAt(i, new T.Color(i % 3 ? '#FFFFFF' : '#FF6F96'));
+  const beam = new T.Mesh(new T.CylinderGeometry(.5, .5, 3.4, 26, 1, true), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: 'varying float h; void main(){h=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float h; void main(){gl_FragColor=vec4(1.,.52,.68,(1.-h)*(1.-h)*.62);}' })); beam.visible = false; planet.add(beam);
+  const heartG = P.heartGeo(), hearts = Array.from({ length: 36 }, () => { const m = new T.Mesh(heartG, mat); m.visible = false; m.castShadow = true; planet.add(m); return { m, dir: new T.Vector3(), h: 1, on: false }; });
   // ---------- حركة ----------
-  const S = { mode: 'space', zoom: 1.12, zoomTo: 1.12, target: null, drag: null, yaw: 0, yawTo: 0, moving: false, growth: .7, talkUntil: 0, needs: {}, shot: null, spin: 0 };
+  const wakeDir = new T.Vector3(0, 1, 0); let onHeart = () => {};
+  const float = new T.Mesh(P.toonJoin(...Array.from({ length: 10 }, (_, i) => P.toonPart(new T.TorusGeometry(.40, .125, 10, 5, Math.PI / 5), i % 2 ? '#FFFFFF' : '#F0708F', { r: [Math.PI / 2, 0, i * Math.PI / 5] }))), mat); float.scale.setScalar(0); scene.add(float);
+  const S = { gy: .3, speed: 0, mode: 'space', zoom: 1, zoomTo: 1, target: null, drag: null, yaw: 0, yawTo: 0, moving: false, growth: .7, cam: 0, cy: Math.PI, jump: 0, vy: 0, side: 1, wy: 0 };
   const localUp = new T.Vector3(), tmp = new T.Vector3(), tmp2 = new T.Vector3(), axis = new T.Vector3(), dq = new T.Quaternion();
   const camPos = new T.Vector3(), camLook = new T.Vector3();
   const here = () => localUp.copy(UP).applyQuaternion(dq.copy(planet.quaternion).invert());
+  const F = () => [Math.sin(S.cy), Math.cos(S.cy)]; // اتجاه الكاميرا
   const view = { // [مكان الكاميرا، وين تباوع]
     space: () => [camPos.set(0, 5, 62), camLook.set(0, 1.2, 0)],
-    play: () => { const z = S.zoom; return [camPos.set(0, R + 4.9 * z + 1.6, 9.6 * z), camLook.set(0, R + 1.35, -2.6 * z)]; },
-    close: () => [camPos.set(.25, R + 2.05, 4.6), camLook.set(0, R + 1.05, -.6)],
+    play: () => { const [x, z] = F(), k = S.zoom, h = R + S.gy;
+      if (S.cam === 1) return [camPos.set(-x * 10.4 * k, h + 6.2 * k + 1.2, -z * 10.4 * k), camLook.set(x * 2.2 * k, h + 1.1, z * 2.2 * k)]; // من فوگ
+      if (S.cam === 2) return [camPos.set(x * .12, h + 1.34 + S.jump + Math.sin(time * 9) * .018 * S.moving, z * .12), camLook.set(x * 4, h + .28 + S.jump, z * 4)]; // بعيونها
+      return [camPos.set(-x * 5.2 * k - z * .8, h + 2.75 * k + .35 + S.jump * .4, -z * 5.2 * k + x * .8), camLook.set(x * 2.2 - z * .42, h + .98 + S.jump * .4, z * 2.2 + x * .42)]; }, // ورا مريم، من فوگ چتفها حتى يبين الدرب گدامها
+    close: () => { const [x, z] = F(); return [camPos.set(-x * 3.4 - z * .35, R + S.gy + 1.62, -z * 3.4 + x * .35), camLook.set(x * .4, R + S.gy + 1.02, z * .4)]; },
+    pick: () => { const x = Math.sin(S.yawTo), z = Math.cos(S.yawTo), q = S.side, h = R + S.gy; return [camPos.set(x * .3 + z * 4.5 * q, h + 1.9, z * .3 - x * 4.5 * q), camLook.set(x * .55, h + .78, z * .55)]; }, // القطف: من الجنب
+    wide: () => { const [x, z] = F(); return [camPos.set(-x * 15, R + 9.5, -z * 15), camLook.set(x * 2, R - 1.5, z * 2)]; },
+    ward: () => { const [x, z] = F(), k = H < 720 ? 1.22 : 1; return [camPos.set(-x * 4.3 * k, R + S.gy + 1.35, -z * 4.3 * k), camLook.set(0, R + S.gy + (k > 1 ? .02 : .28), 0)]; }, // الكنتور: مريم بالنص الفوگاني
+    egg: () => [camPos.set(0, R + 2.35, 5.0), camLook.set(-.12, R + .95, 0)],
     dine: () => [camPos.set(-.2, R + 3.2, 8.6), camLook.set(.2, R + 1.5, -6)],
     end: () => [camPos.set(-.6, R + 3.6, 9.4), camLook.set(.5, R + 4.6, -6)],
   };
@@ -237,10 +252,10 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   addEventListener('resize', resize); resize();
 
   function walkTo(dir, stop = .4) { S.target?.done(false); return new Promise(done => { S.target = { dir: dir.clone().normalize(), stop, done, t: 0 }; }); }
-  function groundHit(x, y) { ray.set(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(camera).sub(camera.position).normalize();
+  function groundHit(x, y, keep) { ray.set(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(camera).sub(camera.position).normalize();
     const o = camera.position, b = o.dot(ray), c = o.lengthSq() - (R + .25) ** 2, k = b * b - c; if (k < 0) return null; const t = -b - Math.sqrt(k); return t < 0 ? null : tmp.copy(o).addScaledVector(ray, t).clone().normalize().applyQuaternion(dq.copy(planet.quaternion).invert()); }
   function pick(x, y) { let best = null, bd = 46;
-    for (const s of spots) { if (s.mesh.visible === false) continue; const w = spotPos(s, s.kind === 'place' ? 1.1 : .55); if (w.y < R * .55) continue; const p = toScreen(w), dd = Math.hypot(p.x - x, p.y - y) - (s.kind === 'place' ? 26 : 0); if (dd < bd) { bd = dd; best = s; } }
+    for (const s of spots) { if (s.kind === 'place' && s.mesh.visible === false) continue; const w = spotPos(s, s.kind === 'place' ? 1.1 : .55); if (w.y < R * .55) continue; const p = toScreen(w), dd = Math.hypot(p.x - x, p.y - y) - (s.kind === 'place' ? 26 : 0); if (dd < bd) { bd = dd; best = s; } }
     return best; }
 
   let tickN = 0, onTap = () => {}, last = performance.now(), running = false, slow = 0, frames = 0, time = 0;
@@ -251,45 +266,56 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     if (++frames > 40) { slow = slow * .95 + raw * .05; if (slow > .034 && !S.lite) { S.lite = true; dpr = Math.min(dpr, 1.25); renderer.setPixelRatio(dpr); resize(); } else if (slow > .045 && S.lite && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sun.castShadow = false; } }
   }
   function step(dt) {
-    uniforms.uTime.value = time;
+    uniforms.uTime.value = time; uniforms.uCut.value = S.mode === 'pick' || S.mode === 'egg' ? 0 : 1;
     // المشي: الكوكب هو اللي يفتر تحت رجلها
-    let dx = 0, dz = 0, sp = 0;
-    if (S.mode === 'play') {
-      if (S.drag) { const l = Math.hypot(S.drag.x, S.drag.y); if (l > 8) { dx = S.drag.x / l; dz = S.drag.y / l; sp = Math.min(1, l / 60) * 5; S.target?.done(false); S.target = null; } }
-      else if (S.target) { const w = tmp.copy(S.target.dir).applyQuaternion(planet.quaternion), a = w.angleTo(UP) * R; S.target.t += dt; if (a < S.target.stop || S.target.t > 14) { const f = S.target.done; S.target = null; f(true); } else { const l = Math.hypot(w.x, w.z) || 1; dx = w.x / l; dz = w.z / l; sp = Math.min(6.4, 2 + a * 1.6); } }
+    let dx = 0, dz = 0, sp = 0; const [fx, fz] = F();
+    if (S.mode === 'play' && !S.hv) {
+      if (S.drag) { const l = Math.hypot(S.drag.x, S.drag.y); if (l > 7) { const jx = S.drag.x / l, jy = -S.drag.y / l, k = Math.min(1, l / 62); S.target?.done(false); S.target = null; if (S.cam === 2) { S.cy -= jx * k * 1.9 * dt; const m = Math.abs(jy) > .25 ? Math.sign(jy) : 0; dx = fx * m; dz = fz * m; sp = m ? k * 4.2 : 0; } else { dx = -fz * jx + fx * jy; dz = fx * jx + fz * jy; sp = k < .72 ? 1.2 + k * 2.6 : 5.6; } } }
+      else if (S.target) { const w = tmp.copy(S.target.dir).applyQuaternion(planet.quaternion), a = w.angleTo(UP) * R; S.target.t += dt; if (a < S.target.stop || S.target.t > 14) { const f = S.target.done; S.target = null; f(true); } else { const l = Math.hypot(w.x, w.z) || 1; dx = w.x / l; dz = w.z / l; sp = Math.min(5.6, 2 + a * 1.4); } }
     }
-    S.moving = sp > .2;
-    if (S.moving) { axis.set(-dz, 0, dx).normalize(); // محور الدوران
-      dq.setFromAxisAngle(tmp2.set(dx, 0, dz).cross(UP).normalize(), sp * dt / R); planet.quaternion.premultiply(dq).normalize(); S.yawTo = Math.atan2(dx, dz); S.idle = 0; }
-    else { S.idle = (S.idle || 0) + dt; if (S.idle > 1.2 && S.mode === 'play') S.yawTo = .15; }
-    if (S.mode === 'space') planet.quaternion.premultiply(dq.setFromAxisAngle(UP, dt * .07)); girl.group.visible = S.mode !== 'space';
+    if (S.cyTo !== undefined) { const df = Math.atan2(Math.sin(S.cyTo - S.cy), Math.cos(S.cyTo - S.cy)); S.cy += df * Math.min(1, dt * 4.5); if (Math.abs(df) < .04 || S.drag) S.cyTo = undefined; }
+    S.moving = sp > .2; S.speed = sp;
+    if (S.moving) { dq.setFromAxisAngle(tmp2.set(dx, 0, dz).cross(UP).normalize(), sp * dt / R); planet.quaternion.premultiply(dq).normalize(); S.yawTo = Math.atan2(dx, dz); S.idle = 0;
+      if (S.cam === 0) { const to = S.yawTo + (S.guide ? .3 : 0), df = Math.atan2(Math.sin(to - S.cy), Math.cos(to - S.cy)); if (Math.abs(df) < 2.5) S.cy += df * Math.min(1, dt * 1.5); } else if (S.cam === 2 && S.target) { const df = Math.atan2(Math.sin(S.yawTo - S.cy), Math.cos(S.yawTo - S.cy)); S.cy += df * Math.min(1, dt * 4); } }
+    else { S.idle = (S.idle || 0) + dt; if (S.idle > (S.guide ? 7 : 2.6) && S.mode === 'play' && !S.hv && S.cam !== 2) S.yawTo = S.cy + Math.PI + .2; if (S.mode === 'close') S.yawTo = S.cy + Math.PI - .08; if (S.mode === 'egg') S.yawTo = 1.15; if (S.mode === 'ward') S.yawTo = S.cy + Math.PI + S.wy; if (S.mode === 'end' || S.mode === 'dine') S.yawTo = -.35; }
+    if (S.mode === 'space') planet.quaternion.premultiply(dq.setFromAxisAngle(UP, dt * .07)); girl.group.visible = S.mode !== 'space' && !(S.cam === 2 && S.mode === 'play' && cur.k > .6);
+    uniforms.uC.value.copy(wakeDir).applyQuaternion(planet.quaternion).multiplyScalar(R);
     if (S.qTo) { planet.quaternion.slerp(S.qTo, Math.min(1, dt * 2.4)); }
-    let dy = S.yawTo - S.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); S.yaw += dy * Math.min(1, dt * 11);
-    here(); const wet = sea(localUp), gh = height(localUp), onSea = wet > .012 || S.pond && pondAt(localUp) > .01;
-    girl.group.position.set(S.gx || 0, R + gh - (onSea ? .12 + Math.sin(time * 2) * .03 : 0), S.gz || 0); girl.group.rotation.y = S.yaw; girl.update(time, dt, S.moving, onSea);
-
-    if (bobo.group.visible) { const b = S.boboAt; tmp.set(b ? b.x : .95 + Math.sin(time * .7) * .16, b ? b.y : R + gh + 1.75, b ? b.z : -.1 + Math.cos(time * .6) * .2); if (S.moving) { tmp.x -= Math.sin(S.yaw) * .7; tmp.z -= Math.cos(S.yaw) * .7; }
-      bobo.group.position.lerp(tmp, Math.min(1, dt * (S.moving ? 5 : 3))); bobo.group.rotation.y += Math.atan2(Math.sin((S.moving ? S.yaw : -.25) - bobo.group.rotation.y), Math.cos((S.moving ? S.yaw : -.25) - bobo.group.rotation.y)) * Math.min(1, dt * 7);
+    if (S.vy || S.jump > 0) { S.vy -= 15 * dt; S.jump = Math.max(0, S.jump + S.vy * dt); if (S.jump === 0) S.vy = 0; }
+    let dy = S.yawTo - S.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); S.yaw += dy * Math.min(1, dt * 10);
+    here(); const wet = sea(localUp), gh = height(localUp), onSea = wet > .012 || S.pond && pondAt(localUp) > .01; S.gy += (gh - S.gy) * Math.min(1, dt * 7);
+    girl.group.position.set(S.gx || 0, R + gh + S.jump - (onSea ? .16 + Math.sin(time * 2) * .03 : 0), S.gz || 0); girl.group.rotation.y = S.yaw; girl.update(time, dt, S.speed, onSea);
+    float.position.copy(girl.group.position); float.position.y += .40; const fk = float.scale.x + ((onSea && S.jump < .3 ? 1 : 0) - float.scale.x) * Math.min(1, dt * 8); float.scale.setScalar(fk); float.visible = fk > .02 && girl.group.visible; float.rotation.y = S.yaw;
+    skyG.rotation.y += Math.atan2(Math.sin(S.cy - Math.PI - skyG.rotation.y), Math.cos(S.cy - Math.PI - skyG.rotation.y)) * Math.min(1, dt * 2.5);
+    // مسار مضوي لحد الهدف
+    const gd = S.guide; trail.visible = beam.visible = !!gd && S.mode === 'play'; if (trail.visible) { const a = localUp.angleTo(gd), st = .74 / R, off = (time * .9 % .74) / R; let n = 0; if (a > 1.0 / R) { const s0 = Math.sin(a); for (let q = off + .55 / R; q < a - .5 / R && n < DOTS; q += st) { const k = q / a; tmp.copy(localUp).multiplyScalar(Math.sin((1 - k) * a) / s0).addScaledVector(gd, Math.sin(k * a) / s0).normalize(); const y = R + Math.max(0, height(tmp)) + .1 + Math.sin(time * 5 - n * .7) * .04; dq.setFromUnitVectors(UP, tmp); tmpM.compose(tmp.multiplyScalar(y), dq, tmp2.setScalar(.8 + .25 * Math.sin(time * 5 - n * .7))); trail.setMatrixAt(n++, tmpM); } } trail.count = n; trail.instanceMatrix.needsUpdate = true; place(gd, 0, 1, tmpM); beam.quaternion.setFromUnitVectors(UP, tmp.copy(gd).normalize()); beam.position.copy(tmp).multiplyScalar(R + height(tmp) + 1.65); beam.visible = a > 2.3 / R; beam.scale.set(1 + Math.sin(time * 4) * .08, 1, 1 + Math.sin(time * 4) * .08); }
+    const hs = S.mode === 'play' || S.mode === 'pick' || S.mode === 'wide'; if (hs) qInv.makeRotationFromQuaternion(dq.copy(planet.quaternion).invert());
+    for (const h of hearts) { if (!h.on) continue; const near = h.dir.angleTo(localUp) * R; h.m.visible = hs && near < 13; if (!h.m.visible) continue; // تباوع عالكاميرا وتتمايل
+      tmp2.copy(h.dir).applyQuaternion(planet.quaternion); tmp.copy(tmp2).multiplyScalar(R + Math.max(0, height(h.dir)) + h.h + Math.sin(time * 2.4 + h.dir.z * 9) * .08); const cd = tmp.distanceTo(camera.position); if (S.cam !== 2 && cd < 4.2) { h.m.visible = false; }
+      h.m.matrix.lookAt(camera.position, tmp, tmp2).multiply(tmpM.makeRotationY(Math.sin(time * 1.8 + h.dir.x * 9) * .7)).setPosition(tmp).premultiply(qInv);
+      if (S.mode === 'play' && near < .62 && Math.abs(S.jump + .75 - h.h) < .85) { h.on = false; h.m.visible = false; burst(tmp.clone(), 4); onHeart(hearts.indexOf(h)); } }
+    if (bobo.group.visible) { const b = S.boboAt; const rx = -fz, rz = fx; b ? tmp.set(b.x, b.y, b.z) : S.cam === 2 && S.mode === 'play' ? tmp.set(fx * 2.3 + rx * .6, R + gh + 1.5 + S.jump, fz * 2.3 + rz * .6) : tmp.set(rx * (.95 + Math.sin(time * .7) * .1) + fx * .5, R + gh + 1.45 + S.jump * .6, rz * (.95 + Math.sin(time * .7) * .1) + fz * .5);
+      bobo.group.position.lerp(tmp, Math.min(1, dt * (S.moving ? 5 : 3))); bobo.group.rotation.y += Math.atan2(Math.sin((S.moving ? S.yaw : S.cy + Math.PI - .25) - bobo.group.rotation.y), Math.cos((S.moving ? S.yaw : S.cy + Math.PI - .25) - bobo.group.rotation.y)) * Math.min(1, dt * 7);
       const g0 = bobo.group.scale.x; bobo.group.scale.setScalar(g0 + (S.growth - g0) * Math.min(1, dt * 4)); bobo.update(time, dt, S.moving); }
-    if (malak.visible) { tmp.set(-.75 - Math.sin(S.yaw) * (S.moving ? .5 : 0), R + gh + Math.abs(Math.sin(time * (S.moving ? 12 : 3))) * (S.moving ? .16 : .04), .45 - Math.cos(S.yaw) * (S.moving ? .6 : 0)); malak.position.lerp(tmp, Math.min(1, dt * 6)); malak.rotation.y = S.moving ? S.yaw : .5; }
+    if (malak.visible) { tmp.set(fz * .72 - Math.sin(S.yaw) * (S.moving ? .55 : 0) - fx * .2, R + gh + Math.abs(Math.sin(time * (S.moving ? 12 : 3))) * (S.moving ? .16 : .04), -fx * .72 - Math.cos(S.yaw) * (S.moving ? .55 : 0) - fz * .2); malak.position.lerp(tmp, Math.min(1, dt * 6)); malak.rotation.y = S.moving ? S.yaw : S.cy + Math.PI + .4; }
 
     for (const it of live) { it.vk += (1 - it.k) * 130 * dt; it.vk *= Math.exp(-7 * dt); it.k += it.vk * dt; if (it.delay > 0) { it.delay -= dt; it.k = 0; it.vk = 0; }
       if (it.im) { place(it.dir, it.yaw, it.s * Math.max(.0001, it.k), it.m); if (it.i >= 0) { it.im.setMatrixAt(it.i, it.m); it.im.instanceMatrix.needsUpdate = true; } } else place(it.dir, it.yaw, it.s * Math.max(.0001, it.k), it.mesh.matrix);
       if (Math.abs(it.vk) < .01 && Math.abs(1 - it.k) < .003) { it.k = 1; live.delete(it); } }
     let pm = false; plankState.forEach((p, i) => { if (p.delay > 0) { p.delay -= dt; return; } if (Math.abs(p.k - p.to) > .001) { p.k += (p.to - p.k) * Math.min(1, dt * 5); pm = true; } }); if (pm || !S.pl) { S.pl = 1; plankState.forEach((p, i) => { tmpM.copy(p.m).scale(tmp2.setScalar(Math.max(.0001, p.k))); planks.setMatrixAt(i, tmpM); }); planks.instanceMatrix.needsUpdate = true; }
     if (S.pondTo && uniforms.uPond.value < 1) uniforms.uPond.value = Math.min(1, uniforms.uPond.value + dt * .7);
-    if (S.waking) { uniforms.uWake.value += dt * (4 + uniforms.uWake.value * .55); if (uniforms.uWake.value > 60) { uniforms.uWake.value = 1e3; S.waking = false; } }
+    if (S.waking) { uniforms.uWake.value += dt * (3.4 + uniforms.uWake.value * .62); if (uniforms.uWake.value > 29 && S.onLit) { S.onLit(); S.onLit = null; } if (uniforms.uWake.value > 60) { uniforms.uWake.value = 1e3; S.waking = false; } }
     const nt = S.night ? 1 : 0; uniforms.uNight.value += (nt - uniforms.uNight.value) * Math.min(1, dt * 1.1);
 
-    for (let i = 0; i < flies.count; i++) { const f = flyData[i], a = time * f.sp + f.ph; tmp.copy(f.c); tmp.x += Math.sin(a * 1.3) * f.a * D2R; tmp.z += Math.cos(a) * f.a * D2R; tmp.normalize(); const k = R + Math.max(0, height(tmp)) + f.h + Math.sin(time * 1.7 + f.ph) * .22; place(tmp, -a * 1.2, 1.25, tmpM); tmpM.setPosition(tmp.multiplyScalar(k)); flies.setMatrixAt(i, tmpM); }
+    for (let i = 0; i < flies.count; i++) { const f = flyData[i], a = time * f.sp + f.ph; tmp.copy(f.c); tmp.x += Math.sin(a * 1.3) * f.a * D2R; tmp.z += Math.cos(a) * f.a * D2R; tmp.normalize(); const k = R + Math.max(0, height(tmp)) + f.h + Math.sin(time * 1.7 + f.ph) * .22; place(tmp, -a * 1.2, 1.25, tmpM); tmpM.setPosition(tmp.multiplyScalar(k)); if (tmp.applyQuaternion(planet.quaternion).distanceTo(camera.position) < 3.2) tmpM.scale(tmp.setScalar(.001)); flies.setMatrixAt(i, tmpM); }
     if (flies.count) flies.instanceMatrix.needsUpdate = true;
-    pet.forEach((p, i) => { p.y -= dt * .45 * p.s; p.x += Math.sin(time * .8 + p.p) * dt * .5; if (p.y < 0) { p.y = 7; } tmpM.makeRotationFromEuler(eul.set(time * p.s + p.p, p.p, time * .7)); tmpM.setPosition(p.x, R + p.y, p.z); petals.setMatrixAt(i, tmpM); }); petals.instanceMatrix.needsUpdate = true; petals.visible = S.mode !== 'space' && !S.sleeping;
+    pet.forEach((p, i) => { p.y -= dt * .45 * p.s; p.x += Math.sin(time * .8 + p.p) * dt * .5; if (p.y < 0) { p.y = 7; } tmpM.makeRotationFromEuler(eul.set(time * p.s + p.p, p.p, time * .7)); tmpM.setPosition(p.x, R + p.y, p.z); if (camera.position.distanceToSquared(tmp.set(p.x, R + p.y, p.z)) < 12) tmpM.scale(tmp.setScalar(.001)); petals.setMatrixAt(i, tmpM); }); petals.instanceMatrix.needsUpdate = true; petals.visible = S.mode !== 'space' && !S.sleeping;
     if (conf.visible) { cf.forEach((p, i) => { p.y -= dt * 1.5 * p.s; if (p.y < 0) p.y = 10; tmpM.makeRotationFromEuler(eul.set(time * 3 * p.s, p.p, time * 2)); tmpM.setPosition(p.x + Math.sin(time + p.p) * .4, R + p.y, p.z); conf.setMatrixAt(i, tmpM); }); conf.instanceMatrix.needsUpdate = true; }
     clouds.forEach((c, i) => { c.position.x = c.userData.x + Math.sin(time * .07 + i * 2) * 1.6; c.visible = S.mode !== 'space'; });
     far.rotation.y = time * .15; far.position.y = SKY_PLANET.y + Math.sin(time * .5) * .12; far.visible = S.mode !== 'space';
-    for (const f of puffs) if (f.t < 1) { f.t += dt * 1.1; f.m.position.copy(f.o).addScaledVector(f.v, f.t); f.m.scale.setScalar(Math.sin(Math.min(1, f.t) * Math.PI) * 1.4); if (f.t >= 1) f.m.visible = false; }
+    for (const f of puffs) if (f.t < 1) { f.t += dt * 1.1; f.m.position.copy(f.o).addScaledVector(f.v, f.t); f.m.scale.setScalar(Math.sin(Math.min(1, f.t) * Math.PI) * .52); f.m.rotation.y = f.t * 4; if (f.t >= 1) f.m.visible = false; }
     if (S.mail) { S.mail.t += dt / 2.6; const t = Math.min(1, S.mail.t), k = 1 - (1 - t) ** 2; tmp.copy(S.mail.c.getPoint(k)); mail.lookAt(S.mail.c.getPoint(Math.min(1, k + .02))); mail.position.copy(tmp); if (t >= 1) { mail.visible = false; const f = S.mail.done; S.mail = null; burst(tmp, 5); f(); } }
-    if (S.eggShake > 0) { S.eggShake -= dt; egg.rotation.z = Math.sin(time * 40) * .16 * Math.max(0, S.eggShake); }
+    egg.rotation.z = Math.sin(time * 40) * .14 * Math.max(0, S.eggShake || 0) + Math.sin(time * 2.3) * .025; if (S.eggShake > 0) S.eggShake -= dt; if (S.hatch !== undefined) { S.hatch += dt; const k = S.hatch; eggTop.position.set(k * .9, k * 2.6 - k * k * 4.6, k * .5); eggTop.rotation.set(k * 3, 0, -k * 4); eggTop.scale.setScalar(Math.max(.001, 1 - k * .7)); if (k > 1.3) { egg.visible = false; S.hatch = undefined; } }
     if (S.doody) { S.doody.t = Math.min(1, S.doody.t + dt / S.doody.dur); const k = 1 - S.doody.t; tmp.copy(curve.getPoint(k)); doody.position.copy(tmp); doody.position.y += .15 + Math.abs(Math.sin(time * 9)) * .08 * (k > .002); doody.scale.setScalar(1.12 - k * .75); doody.rotation.y = -.1; if (S.doody.t >= 1) { const f = S.doody.done; S.doody = null; f(); } }
 
     S.zoom += (S.zoomTo - S.zoom) * Math.min(1, dt * 8);
@@ -304,15 +330,17 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   // ---------- اللمس ----------
   const ptrs = new Map(); let down = null, pinch = 0;
   const xy = e => { const b = canvas.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
-  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture?.(e.pointerId); ptrs.set(e.pointerId, xy(e)); if (ptrs.size === 1) down = { ...xy(e), t: performance.now(), moved: false }; else { S.drag = null; down = null; const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
-  canvas.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, xy(e)); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], n = Math.hypot(a.x - b.x, a.y - b.y); S.zoomTo = Math.min(2.7, Math.max(.7, S.zoomTo * pinch / n)); pinch = n; return; }
-    if (down) { const p = xy(e), dx = p.x - down.x, dy = p.y - down.y; if (Math.hypot(dx, dy) > 12) down.moved = true; if (down.moved && S.mode === 'play') S.drag = { x: dx, y: dy }; } });
-  const up = e => { ptrs.delete(e.pointerId); S.drag = null; if (down && !down.moved && performance.now() - down.t < 600 && e.type === 'pointerup') onTap(down.x, down.y); down = null; };
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture?.(e.pointerId); ptrs.set(e.pointerId, xy(e)); if (S.hv) { S.hv.press(); down = { ...xy(e), t: performance.now(), moved: true, hv: true, lx: xy(e).x, ly: xy(e).y }; return; } if (ptrs.size === 1) down = { ...xy(e), t: performance.now(), moved: false }; else { S.drag = null; down = null; const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); } });
+  canvas.addEventListener('pointermove', e => { if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, xy(e)); if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], n = Math.hypot(a.x - b.x, a.y - b.y); S.zoomTo = Math.min(2.4, Math.max(.7, S.zoomTo * pinch / n)); const an = Math.atan2(a.y - b.y, a.x - b.x); if (S.pa !== undefined && S.cam !== 2) S.cy += Math.atan2(Math.sin(an - S.pa), Math.cos(an - S.pa)); S.pa = an; pinch = n; return; }
+    if (down?.hv) { const p = xy(e); S.hv?.move(p.x - down.lx, p.y - down.ly); down.lx = p.x; down.ly = p.y; return; }
+    if (down && S.mode === 'ward') { const p = xy(e); S.wy += (p.x - (down.wx ?? down.x)) * .013; down.wx = p.x; down.moved = true; return; }
+    if (down) { const p = xy(e), dx = p.x - down.x, dy = p.y - down.y; if (Math.hypot(dx, dy) > 12) down.moved = true; if (down.moved && S.mode === 'play') { const l = Math.hypot(dx, dy); if (l > 74) { down.x += dx * (1 - 74 / l); down.y += dy * (1 - 74 / l); } S.drag = { x: p.x - down.x, y: p.y - down.y, ox: down.x, oy: down.y }; } } });
+  const up = e => { ptrs.delete(e.pointerId); S.drag = null; S.pa = undefined; if (down && !down.moved && performance.now() - down.t < 600 && e.type === 'pointerup') onTap(down.x, down.y); down = null; };
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-  canvas.addEventListener('wheel', e => { e.preventDefault(); S.zoomTo = Math.min(2.7, Math.max(.7, S.zoomTo * (1 + e.deltaY * .001))); }, { passive: false });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); S.zoomTo = Math.min(2.4, Math.max(.7, S.zoomTo * (1 + e.deltaY * .001))); }, { passive: false });
 
   const api = {
-    S, spots, girl, toScreen, spotPos, pick, groundHit, walkTo, go, burst, hooks, camera, renderer,
+    S, spots, girl, toScreen, spotPos, pick, resize, groundHit, walkTo, go, burst, hooks, camera, renderer,
     get size() { return [W, H]; },
     onTap(f) { onTap = f; },
     start() { if (running) return; running = true; last = performance.now(); requestAnimationFrame(frame); },
@@ -323,20 +351,31 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     pickCrop(s) { s.ready = false; s.mesh.geometry = s.empty; s.vk = 6; live.add(s); burst(spotPos(s, .9).clone(), 5); setTimeout(() => { s.ready = true; s.mesh.geometry = s.full; s.k = .7; live.add(s); }, 22000); },
     bounce(s) { if (s.kind === 'crop') { s.vk = 6; live.add(s); } },
     nearest(id) { here(); let b = null, bd = 9; for (const s of spots) if (s.id === id && (s.kind === 'place' || s.ready)) { const a = s.dir.angleTo(localUp); if (a < bd) { bd = a; b = s; } } return b; },
-    sleep() { S.sleeping = true; planet.quaternion.setFromAxisAngle(new T.Vector3(1, 0, .25).normalize(), 62 * D2R); uniforms.uWake.value = 0; }, wake() { S.sleeping = false; uniforms.uWake.value = 0; S.waking = true; }, awake() { S.sleeping = false; uniforms.uWake.value = 1e3; },
-    face(q) { S.qTo = q; }, home() { planet.quaternion.identity(); S.qTo = null; }, endPose() { S.qTo = END_Q; S.gx = S.gz = 0; },
+    sleep() { S.sleeping = true; planet.quaternion.setFromAxisAngle(new T.Vector3(1, 0, .25).normalize(), 62 * D2R); uniforms.uWake.value = 0; }, wake(dir) { if (dir) wakeDir.copy(dir).normalize(); S.sleeping = false; uniforms.uWake.value = 0; S.waking = true; return new Promise(done => { S.onLit = done; }); }, awake() { S.sleeping = false; uniforms.uWake.value = 1e3; },
+    face(q) { S.qTo = q; }, home() { planet.quaternion.identity(); S.qTo = null; S.cy = Math.PI; }, endPose() { S.qTo = END_Q; S.gx = S.gz = 0; S.cy = Math.PI; S.jump = 0; S.guide = null; },
     bloom(i, now) { blooms[i].forEach((it, j) => { if (now) { it.k = 1; place(it.dir, it.yaw, it.s, it.m); } else { it.k = 0; it.vk = 0; it.delay = .2 + (j / blooms[i].length) * 1.8; live.add(it); } }); if (i === 1) { S.pond = true; S.pondTo = 1; if (now) uniforms.uPond.value = 1; } },
     bridge(n, now) { plankState.forEach((p, i) => { const on = i < PL / 5 * n; if (on && !p.to) { p.to = 1; p.k = now ? 1 : 0; p.delay = now ? 0 : .25 + (i % 9) * .13; } }); S.pl = 0; },
     butterflies(n) { flies.count = Math.min(MAXB, n); },
-    egg(on) { egg.visible = on; }, eggPos: () => egg.position.clone().add(new T.Vector3(0, .6, 0)), shakeEgg() { S.eggShake = .7; },
+    egg(on) { egg.visible = on; egg.position.set(0, R + height(UP) - .02, .75); S.gx = on ? -.92 : 0; S.gz = on ? .1 : 0; }, eggPos: () => egg.position.clone().add(new T.Vector3(0, .75, 0)), shakeEgg(n) { S.eggShake = .7; crack.forEach((c, i) => { c.visible = i < n; }); }, hatchEgg() { S.hatch = 0; crack.forEach(c => { c.visible = false; }); },
+    guide(dir) { S.guide = dir ? dir.clone().normalize() : null; }, turnTo(dir) { const p = tmp.copy(dir).applyQuaternion(planet.quaternion); S.cyTo = S.yawTo = Math.atan2(p.x, p.z); S.idle = 0; if (S.cam !== 2) S.cyTo += .34; }, distTo: dir => { here(); return dir.angleTo(localUp) * R; }, jump() { if (S.mode === 'play' && !S.hv && S.jump === 0) { S.vy = 6.1; girl.act('hop'); return true; } }, setCam(n) { S.cam = n; cur.fp.copy(cur.p); cur.fl.copy(cur.l); cur.k = 0; cur.dur = .7; },
+    hearts(seedN, got, f) { onHeart = f; let q = seedN; const r = () => (q = q * 16807 % 2147483647) / 2147483647; hearts.forEach((h, i) => { for (let t = 0; t < 60; t++) { h.dir.copy(at(8 + r() * 58, r() * 360)); if (sea(h.dir) < -.03 && !taken.some(([c, a]) => a > 7 && c.angleTo(h.dir) < 7 * D2R)) break; } h.h = i % 3 === 2 ? 2.0 : .95; h.on = !got.includes(i); h.m.visible = false; h.m.matrixAutoUpdate = false; }); },
+    // صورة مريم بلبسها الحالي للحوارات: لقطة وحدة من نفس المشهد
+    portrait(mood = 'happy', n = 232) {
+      const g = girl.group, was = scene.children.map(c => c.visible), pos = g.position.clone(), ry = g.rotation.y, bg = uniforms.uNight.value, wk = uniforms.uWake.value, cam = new T.PerspectiveCamera(16, 1, .1, 30);
+      scene.children.forEach(c => { c.visible = c.isLight || c === g || c === sun.target; }); girl.mood(mood, .5); g.position.set(0, R, 0); g.rotation.y = .16; girl.update(.4, 0, 0); uniforms.uNight.value = 0; uniforms.uWake.value = 1e3;
+      cam.position.set(0, R + 1.2, 4.6); cam.lookAt(0, R + 1.14, 0); renderer.setPixelRatio(1); renderer.setSize(n * 2, n * 2, false); renderer.render(scene, cam); const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(canvas, 0, 0, n, n); const url = c.toDataURL('image/webp', .88);
+      scene.children.forEach((k, i) => { k.visible = was[i]; }); g.position.copy(pos); g.rotation.y = ry; uniforms.uNight.value = bg; uniforms.uWake.value = wk; renderer.setPixelRatio(dpr); resize(); renderer.render(scene, camera); return url;
+    },
+    // قطف: كل زرعة إلها حركة. يرجع true إذا كملت
+    harvest(s, kind, onP) { return new Promise(done => { S.target?.done(false); S.target = null; S.drag = null; const w = spotPos(s).clone(); S.yawTo = Math.atan2(w.x, w.z); const [fx, fz] = F(); S.side = Math.cos(S.yawTo) * fx - Math.sin(S.yawTo) * fz < 0 ? 1 : -1; let p = 0, idle = 0, last = -1; const end = ok => { S.hv = null; done(ok); }, add = v => { p = Math.min(1, p + v); idle = 0; if (v > 0) { if (!girl.acting) girl.act({ pull: 'pull', shake: 'shake', reap: 'reap', tap: 'pick' }[kind]); if (Math.floor(p * 7) !== last) { last = Math.floor(p * 7); s.vk = kind === 'shake' ? 4 : 3; live.add(s); onP(p, true); } else onP(p, false); } if (p >= 1) { burst(spotPos(s, .9).clone(), 9); end(true); } }; S.hv = { press() { if (kind === 'tap') add(.21); }, move(x, y) { if (kind === 'pull') add(Math.max(0, -y) / 330); if (kind === 'shake') add(Math.abs(x) / 900); if (kind === 'reap') add(Math.hypot(x, y) / 760); }, cancel: () => end(false) }; }); },
     boboIn(from) { bobo.group.visible = true; if (from) { bobo.group.position.copy(from); bobo.group.scale.setScalar(.2); } else { bobo.group.position.set(1, R + 2, 0); bobo.group.scale.setScalar(S.growth); } }, boboPos: () => bobo.group.position.clone().add(new T.Vector3(0, .75 * S.growth, 0)), boboCenter: () => bobo.group.position.clone(),
     malak(on) { malak.visible = on; malak.position.set(-2, R + .4, -1.5); },
     mail() { return new Promise(done => { mail.visible = true; S.mail = { t: 0, done, c: new T.QuadraticBezierCurve3(SKY_PLANET.clone().add(new T.Vector3(-.5, -1, 1)), new T.Vector3(-3.4, R + 6, -4), new T.Vector3(-.5, R + 1.9, .8)) }; }); },
     party(on) { conf.visible = on; }, table(on) { tableMesh.visible = on; },
     night(on) { S.night = on; }, doodyWalk(dur = 6) { doody.visible = true; return new Promise(done => { S.doody = { t: 0, dur, done }; }); }, doodyHide() { doody.visible = false; },
     doodyStay() { doody.visible = true; doody.position.copy(curve.getPoint(0)); doody.position.y += .15; doody.scale.setScalar(1.12); },
-    doodyHome() { const h = at(38.5, 160); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.12, doody.matrix); if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
-    headPos: () => girl.group.position.clone().add(new T.Vector3(0, 1.75, 0)), doodyPos: () => doody.position.clone().add(new T.Vector3(0, 1.9, 0)),
+    doodyHome() { const h = at(38.5, 160); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.0, doody.matrix); if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
+    headPos: () => girl.group.position.clone().add(new T.Vector3(0, 1.75, 0)), setHat: h => girl.setHat(h), doodyPos: () => doody.position.clone().add(new T.Vector3(0, 1.9, 0)),
   };
   return api;
 }

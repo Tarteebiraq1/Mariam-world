@@ -1,5 +1,5 @@
 // يخلي اللعبة تشتغل بدون نت، ودائماً يجيب آخر تحديث إذا اكو نت.
-const C = 'mariam-v1';
+const C = 'mariam-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C && x.startsWith('mariam-')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
