@@ -44,10 +44,20 @@ function paintFace(mood) {
 const J = [[-1, 0, .45, 0], [0, 0, .66, 0], [1, -.165, .765, 0], [2, -.285, .615, .005], [1, .165, .765, 0], [4, .285, .615, .005], [0, -.092, .38, 0], [6, -.1, .225, .004], [0, .092, .38, 0], [8, .1, .225, .004]];
 const lerp = (a, b, t) => a + (b - a) * t;
 
+// إيد توصل لنقطة بالعالم: الكتف والعكس ينحسبون وحدهم. k = 0..1 شكد نمشي وية الحركة
+const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), v4 = new T.Vector3(), q1 = new T.Quaternion(), q2 = new T.Quaternion();
+function reach(up, fore, hand, target, k, pole) {
+  if (k <= .001) return; const par = up.parent; par.updateWorldMatrix(true, false); const d = par.worldToLocal(v1.copy(target)).sub(up.position), a = fore.position.length(), b = hand.length(), L = Math.min(a + b - .004, Math.max(Math.abs(a - b) + .01, d.length())); d.normalize();
+  const p = v2.copy(pole).transformDirection(q0.copy(par.matrixWorld).invert()); p.addScaledVector(d, -p.dot(d)).normalize(); const c = Math.min(1, Math.max(-1, (a * a + L * L - b * b) / (2 * a * L))), e = v3.copy(d).multiplyScalar(c * a).addScaledVector(p, Math.sqrt(1 - c * c) * a);
+  q1.setFromUnitVectors(v4.copy(fore.position).normalize(), v2.copy(e).normalize()); const w = d.multiplyScalar(L).sub(e).applyQuaternion(q2.copy(q1).invert()).normalize(); up.quaternion.slerp(q1, k); q2.setFromUnitVectors(v4.copy(hand).normalize(), w); fore.quaternion.slerp(q2, k);
+}
+const q0 = new T.Matrix4();
+const rig = (name, mat, J, g) => { const bones = J.map(() => new T.Bone()); J.forEach(([p, x, y, z], i) => { const [, a, b, c] = p < 0 ? [0, 0, 0, 0] : J[p]; bones[i].position.set(x - a, y - b, z - c); if (p >= 0) bones[p].add(bones[i]); });
+  const skin = new T.SkinnedMesh(geo(name), mat); skin.frustumCulled = false; skin.castShadow = true; g.add(bones[0], skin); g.updateMatrixWorld(true); skin.bind(new T.Skeleton(bones), new T.Matrix4()); return { bones, skin }; };
+
 export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
   const g = new T.Group(), shadow = m => { m.castShadow = true; return m; };
-  const bones = J.map(() => new T.Bone()); J.forEach(([p, x, y, z], i) => { const [, a, b, c] = p < 0 ? [0, 0, 0, 0] : J[p]; bones[i].position.set(x - a, y - b, z - c); if (p >= 0) bones[p].add(bones[i]); });
-  const skin = new T.SkinnedMesh(geo('m.' + outfit), mat); skin.frustumCulled = false; shadow(skin); g.add(bones[0], skin); g.updateMatrixWorld(true); skin.bind(new T.Skeleton(bones), new T.Matrix4());
+  const { bones, skin } = rig('m.' + outfit, mat, J, g), HL = new T.Vector3(-.12, -.185, .065), HR = new T.Vector3(.12, -.185, .065);
   const [hips, chest, aL, fL, aR, fR, tL, sL, tR, sR] = bones;
   const head = new T.Group(); head.position.set(0, .27, 0); head.scale.setScalar(.94); chest.add(head); // مفصل الرگبة عند 0.93
   const on = (name, m, pivot) => { const h = new T.Group(), k = shadow(new T.Mesh(geo(name), m)); h.position.set(pivot[0], pivot[1] - .93, pivot[2]); k.position.set(-pivot[0], -pivot[1], -pivot[2]); h.add(k); head.add(h); return h; };
@@ -74,7 +84,7 @@ export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
     group: g, head, hips, bones, faceMat, handR: fR,
     setOutfit(n) { skin.geometry = geo('m.' + n); }, setHat,
     mood(m, s = 1.6) { mood = m; moodT = s; }, act(a) { act = a; actT = 0; if (a === 'hop' || a === 'cheer' || a === 'wave') this.mood('happy', 1.5); }, get acting() { return !!act; },
-    look: { x: 0, y: 0 },
+    look: { x: 0, y: 0 }, pose: null, // pose: {L, R, k, lean, tilt, nod, tip, pop} لمشهد النهاية
     update(t, dt, speed = 0, swim = false) {
       const e = Math.min(1, dt * 9); walk = lerp(walk, speed > .15 ? 1 : 0, e); run = lerp(run, speed > 4.4 ? 1 : 0, e * .6); ph += dt * (6.4 + run * 4.2 + Math.min(speed, 6) * .5) * (walk > .02 ? 1 : 0); const s = Math.sin(ph), c = Math.cos(ph), idle = 1 - walk, br = Math.sin(t * 1.9);
       const amp = .55 + run * .35; tL.rotation.x = -s * amp * walk; tR.rotation.x = s * amp * walk; sL.rotation.x = Math.max(0, c) * (.7 + run * .7) * walk; sR.rotation.x = Math.max(0, -c) * (.7 + run * .7) * walk;
@@ -92,6 +102,7 @@ export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
         if (k >= 1) { act = null; } }
       if (swim) { tL.rotation.x = -.7 + s * .2; tR.rotation.x = -.7 - s * .2; sL.rotation.x = sR.rotation.x = .5; aL.rotation.z -= .55; aR.rotation.z += .55; }
       g.children[0].position.y += off; hips.rotation.z += roll; head.rotation.set(hx, hy, hz);
+      if (this.pose) { const o = this.pose; chest.rotation.x += o.lean; head.rotation.x += o.nod; head.rotation.z += o.tilt; hips.position.y += o.tip; tR.rotation.x += o.pop * .25; sR.rotation.x += o.pop * 1.45; reach(aL, fL, HL, o.L, o.k, o.pole); reach(aR, fR, HR, o.R, o.k, o.pole); }
       lean = lerp(lean, walk * (.07 + run * .20) + off * .7, Math.min(1, dt * 6)); const bob = Math.abs(c) * walk * (.03 + run * .05); // الشعر يطير لوره بعكس الركض
       back.rotation.set(lean + bob + Math.sin(t * 2.3) * .02 * idle, 0, Math.sin(t * 1.5) * .02 - s * .05 * walk); lockL.rotation.set(-bob * .8 + Math.sin(t * 2.1) * .015 - .01, 0, -lean * .22 + Math.sin(t * 1.7) * .012); lockR.rotation.set(-bob * .8 + Math.sin(t * 2.2 + 1) * .015 - .01, 0, lean * .22 + Math.sin(t * 1.8) * .012); fitCaps();
       if (moodT > 0) { moodT -= dt; if (moodT <= 0) mood = 'open'; } let f = mood; if (mood !== 'happy') { if (t > blink) f = 'blink'; if (t > blink + .13) { blink = t + 1.8 + Math.random() * 3.2; f = mood; } } faceMat.map = face(f);
@@ -121,15 +132,27 @@ function paintDoody(mood) {
     g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-3 - s * 23, -36, 21, 26, s * .3, 0, 7); g.fill(); g.beginPath(); g.ellipse(-3 + s * 25, 34, 11, 14, 0, 0, 7); g.fill(); g.restore();
     g.strokeStyle = DARK; g.lineWidth = 15; g.beginPath(); g.moveTo(-76, -8); g.bezierCurveTo(-68, -70, -34, -99, 4, -99); g.bezierCurveTo(44, -99, 74, -68, 82, -12); g.stroke(); g.restore();
   }
-  // ابتسامة: أسنان ولسان، بنفس رسمة مريم
-  g.save(); g.translate(X(0), Y(1.052)); g.scale(1.5, 1.24); const m = new Path2D('M-70-16C-34-6 34-6 70-16 66 30 36 52 0 52S-66 30-70-16Z'); g.fillStyle = '#8E2A3A'; g.fill(m); g.save(); g.clip(m); g.fillStyle = '#FF8D98'; g.beginPath(); g.ellipse(0, 56, 40, 26, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-60, -30, 120, 32, 12); g.fill(); g.restore(); g.restore();
+  // ابتسامة: أسنان ولسان، بنفس رسمة مريم. وللبوسة شفايف صغيرة
+  if (mood === 'kiss') { g.save(); g.translate(X(0), Y(1.046)); g.scale(1.2, 1.2); g.fillStyle = '#E08A86'; g.fill(new Path2D('M-30-4C-20-20-8-18 0-11 8-18 20-20 30-4 22 18 10 24 0 24S-22 18-30-4Z')); g.strokeStyle = '#A9504F'; g.lineWidth = 5; g.beginPath(); g.moveTo(-24, 0); g.quadraticCurveTo(0, 8, 24, 0); g.stroke(); g.restore(); }
+  else { g.save(); g.translate(X(0), Y(1.052)); g.scale(1.5, 1.24); const m = new Path2D('M-70-16C-34-6 34-6 70-16 66 30 36 52 0 52S-66 30-70-16Z'); g.fillStyle = '#8E2A3A'; g.fill(m); g.save(); g.clip(m); g.fillStyle = '#FF8D98'; g.beginPath(); g.ellipse(0, 56, 40, 26, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-60, -30, 120, 32, 12); g.fill(); g.restore(); g.restore(); }
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+const DJ = [[-1, 0, .45, 0], [0, 0, .62, 0], [1, -.17, .76, 0], [2, -.3, .57, .03], [1, .17, .76, 0], [4, .3, .57, .03], [0, -.1, .36, 0], [6, -.103, .25, .005], [0, .1, .36, 0], [8, .103, .25, .005]];
 export function makeDoody(mat) {
-  const g = new T.Group(), m = new T.Mesh(geo('d.body'), mat); m.castShadow = true; g.add(m);
+  const g = new T.Group(), { bones } = rig('d.body', mat, DJ, g), [hips, chest, aL, fL, aR, fR, tL, sL, tR, sR] = bones, HL = new T.Vector3(-.078, -.16, .07), HR = new T.Vector3(.078, -.16, .07);
   const faces = {}, face = n => faces[n] ||= paintDoody(n), fm = new T.MeshBasicMaterial({ map: face('open'), transparent: true, depthWrite: false }), head = new T.Group(), P = .93, on = (n, mt) => { const o = new T.Mesh(geo(n), mt); o.position.y = -P; head.add(o); return o; };
-  head.position.y = P; g.add(head); on('d.head', mat).castShadow = true; on('d.face', fm).renderOrder = 2; face('blink'); let blink = 2;
-  g.userData.update = (t, happy) => { if (t > blink + .13) blink = t + 2 + Math.random() * 3; fm.map = face(happy ? 'happy' : t > blink ? 'blink' : 'open'); head.rotation.set(Math.sin(t * 1.3) * .025, Math.sin(t * .6) * .07, Math.sin(t * .9) * .045); m.scale.y = 1 + Math.sin(t * 2) * .006; }; // يرمش ويتنفس، حتى ما يبين تمثال
-  const glass = new T.Mesh(new T.SphereGeometry(.46, 30, 22), new T.MeshBasicMaterial({ color: '#DDF2FF', transparent: true, opacity: .13, depthWrite: false })); glass.position.y = 1.22; glass.renderOrder = 3; g.add(glass);
-  const ring = new T.Mesh(new T.TorusGeometry(.462, .02, 10, 44), new T.MeshBasicMaterial({ color: '#fff' })); ring.position.y = 1.22; g.add(ring); return g;
+  head.position.y = P - .62; chest.add(head); on('d.head', mat).castShadow = true; on('d.face', fm).renderOrder = 2; face('blink'); let blink = 2, walk = 0, ph = 0;
+  const helmet = new T.Group(); helmet.position.y = 1.22 - .62; chest.add(helmet);
+  // speed: سرعة المشي، mood: open|happy|blink|kiss، pose: مثل مريم
+  g.userData.update = (t, dt = .016, { speed = 0, mood = 'open', pose } = {}) => {
+    walk = lerp(walk, speed > .15 ? 1 : 0, Math.min(1, dt * 8)); ph += dt * (6 + speed * .8) * (walk > .02 ? 1 : 0); const s = Math.sin(ph), c = Math.cos(ph), idle = 1 - walk, br = Math.sin(t * 1.8);
+    if (t > blink + .13) blink = t + 2 + Math.random() * 3; fm.map = face(mood !== 'open' ? mood : t > blink ? 'blink' : 'open');
+    tL.rotation.x = -s * .55 * walk; tR.rotation.x = s * .55 * walk; sL.rotation.x = Math.max(0, c) * .75 * walk; sR.rotation.x = Math.max(0, -c) * .75 * walk; hips.position.y = .45 + Math.abs(c) * .03 * walk + br * .004 * idle; hips.rotation.set(.05 * walk, s * .06 * walk, s * .04 * walk + Math.sin(t * .8) * .02 * idle); chest.rotation.set(br * .012, -s * .08 * walk, 0);
+    aL.rotation.set(s * .55 * walk, 0, .22 + br * .03 * idle); aR.rotation.set(-s * .55 * walk, 0, -.22 - br * .03 * idle); fL.rotation.set(-.35 * walk - .1, 0, 0); fR.rotation.set(-.35 * walk - .1, 0, 0);
+    head.rotation.set(Math.sin(t * 1.3) * .025, Math.sin(t * .6) * .07 * (pose ? 0 : 1), Math.sin(t * .9) * .04);
+    if (pose) { chest.rotation.x += pose.lean; head.rotation.x += pose.nod; head.rotation.z += pose.tilt; hips.position.y += pose.tip; reach(aL, fL, HL, pose.L, pose.k, pose.pole); reach(aR, fR, HR, pose.R, pose.k, pose.pole); }
+  };
+  g.userData.helmet = k => { helmet.visible = k > .01; helmet.scale.setScalar(Math.max(.01, k)); };
+  const glass = new T.Mesh(new T.SphereGeometry(.46, 30, 22), new T.MeshBasicMaterial({ color: '#DDF2FF', transparent: true, opacity: .13, depthWrite: false })); glass.renderOrder = 3; helmet.add(glass);
+  const ring = new T.Mesh(new T.TorusGeometry(.462, .02, 10, 44), new T.MeshBasicMaterial({ color: '#fff' })); helmet.add(ring); return g;
 }

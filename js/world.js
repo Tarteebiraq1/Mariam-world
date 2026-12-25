@@ -47,7 +47,7 @@ vec3 ground(vec3 d){
   return c;
 }`;
 
-const uniforms = { uTime: { value: 0 }, uWake: { value: 0 }, uPond: { value: 0 }, uNight: { value: 0 }, uC: { value: new T.Vector3(0, R, 0) }, uCut: { value: 1 } };
+const uniforms = { uTime: { value: 0 }, uWake: { value: 0 }, uPond: { value: 0 }, uNight: { value: 0 }, uC: { value: new T.Vector3(0, R, 0) }, uCut: { value: 1 }, uFoc: { value: new T.Vector3(0, R + .8, 0) }, uWarm: { value: 0 } };
 function patch(mat, o = {}) { mat.onBeforeCompile = extra(o); mat.customProgramCacheKey = () => JSON.stringify(o); return mat; }
 function extra({ wind = 0, ground = false, flap = false } = {}) {
   return s => {
@@ -58,15 +58,15 @@ function extra({ wind = 0, ground = false, flap = false } = {}) {
         ${wind ? `transformed.x+=sin(uTime*1.6+ph)*${wind.toFixed(3)}*transformed.y*transformed.y; transformed.z+=cos(uTime*1.3+ph)*${(wind * .6).toFixed(3)}*transformed.y*transformed.y;` : ''}
         ${flap ? `float fl=sin(uTime*13.+ph*7.); transformed.y+=abs(position.x)*fl*1.1; transformed.x*=1.-.35*abs(fl);` : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wpp=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwpp=instanceMatrix*wpp;\n#endif\nvWP=(modelMatrix*wpp).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vLP; uniform float uWake; uniform float uNight; uniform float uCut; uniform vec3 uC; ${ground ? GROUND : ''}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vLP; uniform float uWake; uniform float uNight; uniform float uCut; uniform float uWarm; uniform vec3 uFoc; uniform vec3 uC; ${ground ? GROUND : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        ${wind === .028 ? `{ vec3 a=vec3(0.,${R}.8,0.), ab=cameraPosition-a; float k=clamp(dot(vWP-a,ab)/dot(ab,ab),0.,1.); float q=length(vWP-a-ab*k); if(uCut>.5 && k>.06 && q<1.5 && mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; if(uCut>.5 && k>.06 && q<1.15) discard; }` : ''}`)
+        ${wind === .028 ? `{ vec3 a=uFoc, ab=cameraPosition-a; float k=clamp(dot(vWP-a,ab)/dot(ab,ab),0.,1.); float q=length(vWP-a-ab*k); if(uCut>.5 && k>.06 && q<1.5 && mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; if(uCut>.5 && k>.06 && q<1.15) discard; }` : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>
         float wd=distance(vWP,uC); float wk=1.-smoothstep(uWake-2.,uWake,wd);
         vec3 gr=vec3(dot(gl_FragColor.rgb,vec3(.3,.59,.11)))*vec3(.5,.46,.66);
         gl_FragColor.rgb=mix(gr,gl_FragColor.rgb,wk);
         gl_FragColor.rgb+=vec3(1.,.55,.7)*smoothstep(1.6,0.,abs(wd-uWake+1.))*step(.5,uWake)*step(uWake,44.)*.8;
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.5,.46,.86)+vec3(.02,.012,.05),uNight);`);
+        float lamp=uWarm*smoothstep(3.6,.7,distance(vWP,uFoc)); gl_FragColor.rgb=mix(gl_FragColor.rgb,gl_FragColor.rgb*vec3(.5,.46,.86)+vec3(.02,.012,.05),uNight*(1.-.86*lamp)); gl_FragColor.rgb*=mix(vec3(1.),vec3(1.05,.95,.88),lamp*uNight);`);
     if (ground) s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `diffuseColor.rgb=ground(normalize(vLP));`);
   };
 }
@@ -219,6 +219,41 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
   const DOTS = 26, trail = new T.InstancedMesh(new T.SphereGeometry(.15, 18, 10).scale(1, .55, 1), new T.MeshBasicMaterial({ color: '#fff' }), DOTS); trail.frustumCulled = false; trail.visible = false; planet.add(trail); for (let i = 0; i < DOTS; i++) trail.setColorAt(i, new T.Color(i % 3 ? '#FFFFFF' : '#FF6F96'));
   const beam = new T.Mesh(new T.CylinderGeometry(.5, .5, 3.4, 26, 1, true), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, vertexShader: 'varying float h; void main(){h=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying float h; void main(){gl_FragColor=vec4(1.,.52,.68,(1.-h)*(1.-h)*.62);}' })); beam.visible = false; planet.add(beam);
   const heartG = P.heartGeo(), hearts = Array.from({ length: 36 }, () => { const m = new T.Mesh(heartG, mat); m.visible = false; m.castShadow = true; planet.add(m); return { m, dir: new T.Vector3(), h: 1, on: false }; });
+  // ---------- فوانيس وشرر ----------
+  const lampG = P.toonJoin(P.toonPart(P.shapes.cyl(.15, .11, .30, 14), '#FF9A3D', { top: '#FFE9A6' }), P.toonPart(P.shapes.cyl(.115, .115, .03, 14), '#C9662A', { p: [0, -.15, 0] }), P.toonPart(P.shapes.sph(.15, 14, 6), '#FFE08F', { p: [0, .15, 0], s: [1, .35, 1], top: '#FFF4CB' })), LAMPS = 54, lamps = new T.InstancedMesh(lampG, new T.MeshBasicMaterial({ vertexColors: true }), LAMPS), halo = new T.InstancedMesh(new T.SphereGeometry(.34, 12, 9), new T.MeshBasicMaterial({ color: '#FFB35C', transparent: true, opacity: .17, blending: T.AdditiveBlending, depthWrite: false }), LAMPS);
+  const lampD = Array.from({ length: LAMPS }, (_, i) => { const near = i < 12, a = i * 2.39996; return { x: near ? Math.sin(a) * (2.6 + i * .16) : (rnd() - .5) * 26, z: near ? -1.5 - Math.abs(Math.cos(a)) * 3 : -6 - rnd() * 18, y: rnd() * 15, s: near ? .8 : 1 + rnd() * .7, v: .3 + rnd() * .3, p: rnd() * 6 }; });
+  for (const m of [lamps, halo]) { m.frustumCulled = false; m.visible = false; scene.add(m); }
+  const SP = 340, sparks = new T.InstancedMesh(new T.SphereGeometry(.07, 7, 5), new T.MeshBasicMaterial(), SP); sparks.frustumCulled = false; sparks.visible = false; scene.add(sparks); const spD = Array.from({ length: SP }, (_, i) => { sparks.setColorAt(i, new T.Color('#fff')); return { l: 0, m: 1, p: new T.Vector3(), v: new T.Vector3(), g: 0, s: 1 }; }); let spN = 0;
+  const spark = (x, y, z, vx, vy, vz, l, col, g = 0, sz = 1) => { const q = spD[spN]; q.p.set(x, y, z); q.v.set(vx, vy, vz); q.l = q.m = l; q.g = g; q.s = sz; sparks.setColorAt(spN, spC.set(col)); sparks.instanceColor.needsUpdate = true; spN = (spN + 1) % SP; }, spC = new T.Color();
+  const boom = () => { const x = (Math.random() - .5) * 13, y = R + 7.5 + Math.random() * 6, z = -13 - Math.random() * 5, col = ['#FF8FB4', '#FFD86B', '#B9A4FF', '#8FE3D0', '#FFFFFF'][Math.floor(Math.random() * 5)], hrt = Math.random() < .35; for (let i = 0; i < 44; i++) { let a, b, c; if (hrt) { const t = i / 44 * 6.283; a = 16 * Math.sin(t) ** 3 / 16; b = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16; c = 0; } else { const u = 1 - (i + .5) / 22, w = Math.sqrt(1 - u * u), t = i * 2.39996; a = w * Math.cos(t); b = u; c = w * Math.sin(t); } spark(x, y, z, a * 3.4, b * 3.4 + .6, c * 3.4, 1.5 + Math.random() * .5, i % 5 ? col : '#FFF6DC', 1.5, 1.5); } onBoom(); }; let onBoom = () => {};
+  const glowT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), k = g.createRadialGradient(64, 64, 2, 64, 64, 63); k.addColorStop(0, 'rgba(255,236,214,1)'); k.addColorStop(.35, 'rgba(255,170,190,.5)'); k.addColorStop(1, 'rgba(255,140,180,0)'); g.fillStyle = k; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+  const glow = new T.Sprite(new T.SpriteMaterial({ map: glowT, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); glow.visible = false; scene.add(glow);
+  // ---------- مشهد النهاية: مريم ودودي سوة ----------
+  // v: (x,z) مكانهم، phi اتجاه الخط بينهم، D المسافة، hold مسكة الإيد، up رفع الإيد للبوسة، lean الميلان، pop رفعة الرجل، والباقي للكاميرا
+  const du = { on: false, v: {}, tw: null, pg: null, pd: null, lit: 0 };
+  const gyAt = (x, z) => { tmp2.set(x, Math.sqrt(Math.max(1, R * R - x * x - z * z)), z).normalize(); const u = tmp2.y; return (R + height(tmp2.applyQuaternion(dq.copy(planet.quaternion).invert()))) * u; };
+  const eio = k => k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2, poseG = { L: new T.Vector3(), R: new T.Vector3(), pole: new T.Vector3(0, -1, 0) }, poseD = { L: new T.Vector3(), R: new T.Vector3(), pole: new T.Vector3(0, -1, 0) };
+  const along = (o, dt) => { o.t = Math.min(1, o.t + dt / o.dur); const k = o.t, p = o.c.getPoint(k), g = o.c.getTangent(Math.min(.999, k)); if (k >= 1 && o.done) { const f = o.done; o.done = null; f(); } return [p.x, p.z, Math.atan2(g.x, g.z), k < 1 ? o.speed : 0]; };
+  function duetStep(dt) {
+    if (du.tw) { const w = du.tw; w.t = Math.min(1, w.t + dt / w.dur); const e = w.lin ? w.t : eio(w.t); for (const k in w.to) du.v[k] = w.from[k] + (w.to[k] - w.from[k]) * e; if (w.t >= 1) { du.tw = null; w.done(); } }
+    const v = du.v, dx = Math.cos(v.phi), dz = Math.sin(v.phi), sc = doody.scale.x, base = Math.atan2(dx, dz); let gx = v.x - dx * v.D / 2, gz = v.z - dz * v.D / 2, gr = base - v.open, gs = v.step, px = v.x + dx * v.D / 2, pz = v.z + dz * v.D / 2, pr = base + Math.PI + v.open, ps = v.step;
+    if (du.pg) [gx, gz, gr, gs] = along(du.pg, dt); if (du.pd) [px, pz, pr, ps] = along(du.pd, dt);
+    const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)) * Math.min(1, dt * 9); S.gx = gx; S.gz = gz; S.yaw += turn(S.yaw, gr); S.yawTo = S.yaw; S.speed = gs; du.gy = gyAt(gx, gz);
+    if (!S.doody) { doody.position.set(px, gyAt(px, pz) + .02, pz); doody.rotation.set(0, doody.rotation.y + turn(doody.rotation.y, pr), 0); }
+    // الإيدين تلتقي بالنص. up يرفع إيدها اليمنى لشفايفه
+    const cx = v.x, cz = v.z, y = gyAt(cx, cz) + .60, nx = -dz, nz = dx, w = .15; const sway = Math.sin(time * 2.1) * .03 * v.step;
+    poseG.R.set(cx + nx * w, y + sway, cz + nz * w); poseG.L.set(cx - nx * w, y - sway, cz - nz * w); poseD.L.copy(poseG.R); poseD.R.copy(poseG.L);
+    if (v.up) { const hx = px - dx * .30 * sc, hz = pz - dz * .30 * sc, hy = gyAt(px, pz) + .90 * sc; for (const q of [poseG.L, poseD.R]) { q.x += (hx - q.x) * v.up; q.y += (hy - q.y) * v.up; q.z += (hz - q.z) * v.up; } }
+    Object.assign(poseG, { k: v.hold, lean: v.lean * .13, nod: -v.lean * .16, tilt: v.lean * .14, tip: v.pop * .055, pop: v.pop }); Object.assign(poseD, { k: v.hold, lean: v.lean * .20 + v.up * .20, nod: v.lean * .02 + v.up * .16, tilt: v.lean * .14, tip: -v.up * .05, pop: 0 }); girl.pose = poseG;
+    uniforms.uFoc.value.set(cx, y + .5, cz); glow.visible = du.lit > .01; glow.position.set(cx, y + .6, cz - .5); glow.scale.setScalar(du.lit * (3.6 + Math.sin(time * 3) * .15)); glow.material.opacity = du.lit * .42;
+  }
+  function skyStep(dt) {
+    if (lamps.visible) { S.lampK = Math.min(1, (S.lampK || 0) + dt * .35); lampD.forEach((p, i) => { p.y += p.v * dt; if (p.y > 15) p.y = 0; const f = Math.min(1, p.y / 1.5, (15 - p.y) / 2) * S.lampK; tmpM.makeRotationZ(Math.sin(time * .8 + p.p) * .12).scale(tmp2.setScalar(Math.max(.001, p.s * f))); tmpM.setPosition(p.x + Math.sin(time * .35 + p.p) * .7, R - 1.2 + p.y, p.z); lamps.setMatrixAt(i, tmpM); halo.setMatrixAt(i, tmpM); }); lamps.instanceMatrix.needsUpdate = halo.instanceMatrix.needsUpdate = true; }
+    if (S.fire) { S.fire.t -= dt; if (S.fire.t <= 0) { S.fire.t = .45 + Math.random() * .6; boom(); } }
+    if (S.arc) { const a = S.arc; a.t += dt / 2.4; const k = Math.min(1, a.t), an = Math.PI * (1.04 - k * 1.08), x = a.x + Math.cos(an) * 6.4, y = R + 4.2 + Math.sin(an) * 6.6; for (let i = 0; i < 4; i++) spark(x + (Math.random() - .5) * .15, y + (Math.random() - .5) * .15, -9, (Math.random() - .5) * .5, -Math.random() * .7, 0, .9 + Math.random() * 1.1, i % 2 ? '#FFF3C4' : '#FFD0E0', .5, i ? .8 : 2.2); if (k >= 1) { S.arc = null; a.done(); } }
+    if (S.swirl) { S.swirl.t += dt; const a = S.swirl.t * 5.2, h = S.swirl.t * .75, q = du.v; for (const o of [0, Math.PI]) spark(q.x + Math.cos(a + o) * (.95 - h * .12), gyAt(q.x, q.z) + .1 + h, q.z + Math.sin(a + o) * (.95 - h * .12), 0, .25, 0, 1.3, o ? '#FFB3CB' : '#FFE9A8', 0, .34); if (S.swirl.t > 3) S.swirl = null; }
+    let any = false; spD.forEach((p, i) => { if (p.l > 0) { any = true; p.l -= dt; p.v.y -= p.g * dt; p.v.multiplyScalar(Math.exp(-dt * .9)); p.p.addScaledVector(p.v, dt); tmpM.makeScale(1, 1, 1).scale(tmp2.setScalar(Math.max(.001, p.s * Math.min(1, p.l / p.m * 1.6)))).setPosition(p.p); } else tmpM.makeScale(0, 0, 0); sparks.setMatrixAt(i, tmpM); }); sparks.visible = any; if (any) sparks.instanceMatrix.needsUpdate = true;
+  }
   // ---------- حركة ----------
   const wakeDir = new T.Vector3(0, 1, 0); let onHeart = () => {};
   const float = new T.Mesh(P.toonJoin(...Array.from({ length: 10 }, (_, i) => P.toonPart(new T.TorusGeometry(.40, .125, 10, 5, Math.PI / 5), i % 2 ? '#FFFFFF' : '#F0708F', { r: [Math.PI / 2, 0, i * Math.PI / 5] }))), mat); float.scale.setScalar(0); scene.add(float);
@@ -239,6 +274,7 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     ward: () => { const [x, z] = F(), k = H < 720 ? 1.22 : 1; return [camPos.set(-x * 4.3 * k, R + S.gy + 1.35, -z * 4.3 * k), camLook.set(0, R + S.gy + (k > 1 ? .02 : .28), 0)]; }, // الكنتور: مريم بالنص الفوگاني
     egg: () => [camPos.set(0, R + 2.35, 5.0), camLook.set(-.12, R + .95, 0)],
     dine: () => [camPos.set(-.2, R + 3.2, 8.6), camLook.set(.2, R + 1.5, -6)],
+    duet: () => { const c = du.v, y = gyAt(c.x, c.z); return [camPos.set(c.x + Math.sin(c.ca) * c.cd, y + c.ch, c.z + Math.cos(c.ca) * c.cd), camLook.set(c.x + c.lx, y + c.cl, c.z)]; }, // مشهد النهاية: الكاميرا تدور حولهم
     end: () => [camPos.set(-.6, R + 3.6, 9.4), camLook.set(.5, R + 4.6, -6)],
   };
   const cur = { p: view.space()[0].clone(), l: view.space()[1].clone(), k: 1, fp: new T.Vector3(), fl: new T.Vector3(), dur: 1 };
@@ -284,7 +320,8 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     if (S.vy || S.jump > 0) { S.vy -= 15 * dt; S.jump = Math.max(0, S.jump + S.vy * dt); if (S.jump === 0) S.vy = 0; }
     let dy = S.yawTo - S.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); S.yaw += dy * Math.min(1, dt * 10);
     here(); const wet = sea(localUp), gh = height(localUp), onSea = wet > .012 || S.pond && pondAt(localUp) > .01; S.gy += (gh - S.gy) * Math.min(1, dt * 7);
-    girl.group.position.set(S.gx || 0, R + gh + S.jump - (onSea ? .16 + Math.sin(time * 2) * .03 : 0), S.gz || 0); girl.group.rotation.y = S.yaw; girl.update(time, dt, S.speed, onSea);
+    uniforms.uWarm.value += ((du.on ? 1 : 0) - uniforms.uWarm.value) * Math.min(1, dt * 1.5); if (du.on) duetStep(dt); else uniforms.uFoc.value.set(0, R + .8, 0); skyStep(dt);
+    girl.group.position.set(S.gx || 0, du.on ? du.gy : R + gh + S.jump - (onSea ? .16 + Math.sin(time * 2) * .03 : 0), S.gz || 0); girl.group.rotation.y = S.yaw; girl.update(time, dt, S.speed, onSea);
     float.position.copy(girl.group.position); float.position.y += .40; const fk = float.scale.x + ((onSea && S.jump < .3 ? 1 : 0) - float.scale.x) * Math.min(1, dt * 8); float.scale.setScalar(fk); float.visible = fk > .02 && girl.group.visible; float.rotation.y = S.yaw;
     skyG.rotation.y += Math.atan2(Math.sin(S.cy - Math.PI - skyG.rotation.y), Math.cos(S.cy - Math.PI - skyG.rotation.y)) * Math.min(1, dt * 2.5);
     // مسار مضوي لحد الهدف
@@ -317,8 +354,8 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     if (S.mail) { S.mail.t += dt / 2.6; const t = Math.min(1, S.mail.t), k = 1 - (1 - t) ** 2; tmp.copy(S.mail.c.getPoint(k)); mail.lookAt(S.mail.c.getPoint(Math.min(1, k + .02))); mail.position.copy(tmp); if (t >= 1) { mail.visible = false; const f = S.mail.done; S.mail = null; burst(tmp, 5); f(); } }
     egg.rotation.z = Math.sin(time * 40) * .14 * Math.max(0, S.eggShake || 0) + Math.sin(time * 2.3) * .025; if (S.eggShake > 0) S.eggShake -= dt; if (S.hatch !== undefined) { S.hatch += dt; const k = S.hatch; eggTop.position.set(k * .9, k * 2.6 - k * k * 4.6, k * .5); eggTop.rotation.set(k * 3, 0, -k * 4); eggTop.scale.setScalar(Math.max(.001, 1 - k * .7)); if (k > 1.3) { egg.visible = false; S.hatch = undefined; } }
     if (S.dAt) { tmp.copy(localUp).sub(S.dAt).applyQuaternion(dq.setFromUnitVectors(UP, S.dAt).invert()); const to = Math.atan2(tmp.x, tmp.z); S.dYaw += Math.atan2(Math.sin(to - S.dYaw), Math.cos(to - S.dYaw)) * Math.min(1, dt * 3); place(S.dAt, S.dYaw, 1, doody.matrix); }
-    if (doody.visible) doody.userData.update(time, S.mode === 'end' || S.dAt && S.dAt.angleTo(localUp) * R < 2.6 && Math.sin(time * .7) > .35); // دودي يباوع على مريم وين ما تروح
-    if (S.doody) { S.doody.t = Math.min(1, S.doody.t + dt / S.doody.dur); const k = 1 - S.doody.t; tmp.copy(curve.getPoint(k)); doody.position.copy(tmp); doody.position.y += .15 + Math.abs(Math.sin(time * 9)) * .08 * (k > .002); doody.scale.setScalar(1.12 - k * .75); doody.rotation.y = -.1; if (S.doody.t >= 1) { const f = S.doody.done; S.doody = null; f(); } }
+    if (doody.visible) doody.userData.update(time, dt, { speed: S.doody ? 2.4 : du.on ? (du.pd && du.pd.t < 1 ? du.pd.speed : du.v.step) : 0, pose: du.on && du.v.hold > .001 ? poseD : null, mood: du.on ? du.mood : S.mode === 'end' || S.dAt && S.dAt.angleTo(localUp) * R < 2.6 && Math.sin(time * .7) > .35 ? 'happy' : 'open' }); // دودي يباوع على مريم وين ما تروح
+    if (S.doody) { S.doody.t = Math.min(1, S.doody.t + dt / S.doody.dur); const k = 1 - S.doody.t; tmp.copy(curve.getPoint(k)); doody.position.copy(tmp); doody.position.y += .15 + Math.abs(Math.sin(time * 9)) * .08 * (k > .002); doody.scale.setScalar(1.08 - k * .72); doody.rotation.y = -.1; if (S.doody.t >= 1) { const f = S.doody.done; S.doody = null; f(); } }
 
     S.zoom += (S.zoomTo - S.zoom) * Math.min(1, dt * 8);
     const [p, l] = (view[S.mode] || view.play)(); cur.k = Math.min(1, cur.k + dt / cur.dur); const e = cur.k < .5 ? 4 * cur.k ** 3 : 1 - (-2 * cur.k + 2) ** 3 / 2;
@@ -376,7 +413,15 @@ export function createWorld(canvas, { outfit, reduced, onReady } = {}) {
     party(on) { conf.visible = on; }, table(on) { tableMesh.visible = on; },
     night(on) { S.night = on; }, doodyWalk(dur = 6) { doody.visible = true; return new Promise(done => { S.doody = { t: 0, dur, done }; }); }, doodyHide() { doody.visible = false; },
     doodyStay() { doody.visible = true; doody.position.copy(curve.getPoint(0)); doody.position.y += .15; doody.scale.setScalar(1.12); },
-    doodyHome() { const h = at(38.5, 160); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.0, doody.matrix); S.dAt = h; S.dYaw = 2.6; if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
+    // مشهد النهاية
+    duetOn(x, z) { du.on = true; du.mood = 'open'; du.lit = 0; du.v = { x, z, phi: 0, D: 1.3, open: .55, hold: 0, up: 0, lean: 0, pop: 0, step: 0, ca: .1, cd: 6, ch: 2, cl: 1, lx: 0 }; },
+    duetOff() { du.on = false; du.pg = du.pd = du.tw = null; girl.pose = null; glow.visible = false; S.gx = S.gz = 0; S.speed = 0; },
+    duet(to, dur, lin) { return new Promise(done => { const from = {}; for (const k in to) from[k] = du.v[k]; du.tw = { t: 0, dur, to, from, done, lin }; }); },
+    girlPath(pts, dur, speed) { return new Promise(done => { du.pg = { t: 0, dur, speed, done, c: new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z))) }; }); }, doodyPath(pts, dur, speed) { return new Promise(done => { du.pd = { t: 0, dur, speed, done, c: new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z))) }; }); }, pathsOff() { du.pg = du.pd = null; },
+    duetSpot: () => { const v = du.v, x = Math.cos(v.phi) * v.D / 2, z = Math.sin(v.phi) * v.D / 2; return { g: [v.x - x, v.z - z], d: [v.x + x, v.z + z] }; }, doodyXZ: () => [doody.position.x, doody.position.z], doodyMood(m) { du.mood = m; }, helmet: k => doody.userData.helmet(k), glow(k) { du.lit = k; }, swirl() { S.swirl = { t: 0 }; },
+    lanterns(on) { lamps.visible = halo.visible = on; S.lampK = 0; }, fireworks(on, f) { S.fire = on ? { t: 0 } : null; onBoom = f || (() => {}); }, starArc() { return new Promise(done => { S.arc = { t: 0, x: 0, done }; }); },
+    doodyFree() { S.dAt = null; scene.add(doody); doody.matrixAutoUpdate = true; doody.visible = false; doody.rotation.set(0, 0, 0); doody.userData.helmet(1); },
+    doodyHome() { const h = at(38.5, 160); doody.userData.helmet(0); doody.visible = true; doody.matrixAutoUpdate = false; planet.add(doody); place(h, 2.6, 1.0, doody.matrix); S.dAt = h; S.dYaw = 2.6; if (!spots.some(s => s.id === 'doody')) spots.push({ id: 'doody', dir: h, y: 2.2, r: 1.2, mesh: doody, kind: 'place' }); },
     headPos: () => girl.group.position.clone().add(new T.Vector3(0, 1.75, 0)), setHat: h => girl.setHat(h), doodyPos: () => doody.position.clone().add(new T.Vector3(0, 1.9, 0)),
   };
   return api;

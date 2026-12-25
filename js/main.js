@@ -2,7 +2,7 @@
 import { loadModels } from './models.js';
 import { createWorld } from './world.js';
 import { save, store, today, keepShot } from './save.js';
-import { initAudio, pauseAudio, sfx } from './audio.js';
+import { initAudio, pauseAudio, sfx, waltz } from './audio.js';
 import { cook } from './kitchen.js';
 import { openHouse } from './house.js';
 import { $, app, talk, letter, toast, banner, book, wardrobe, sky, question, menu, pic, wait, any, heartSky, esc, setPortrait } from './ui.js';
@@ -14,6 +14,7 @@ import { hoodies, hats } from '../content/looks.js';
 import { news } from '../content/news.js';
 import { days } from '../content/days.js';
 
+let PREVIEW = location.hash === '#nihaya' || new URLSearchParams(location.search).has('nihaya'); // لدودي: يشوف مشهد النهاية بدون ما يلعب كلشي
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches, sub = $('#title-sub');
 const slowNet = setTimeout(() => { sub.textContent = 'النت شوية بطيء، بس الكوكب جاي...'; }, 9000);
 try { await loadModels('people'); } catch (err) { clearTimeout(slowNet); sub.textContent = 'ما وصل الكوكب، النت ضعيف. سوّي تحديث للصفحة.'; throw err; } clearTimeout(slowNet);
@@ -48,7 +49,7 @@ function light() { w.guide(track ? w.nearest(track)?.dir : null); }
 
 // ---------- أزرار الشاشة ----------
 const spotName = { house: 'بيتي', kitchen: 'المطبخ', doody: 'دودي', table: 'السفرة' };
-const actName = s => ({ house: 'فوتي للبيت', kitchen: 'فوتي للمطبخ', doody: 'سولفي وية دودي', table: 'اگعدي عالسفرة', egg: 'لمّي البيض', yogurt: 'احلبي البقرة' })[s.id] || `گطفي ${ingredients[s.id]}`;
+const actName = s => ({ house: 'فوتي للبيت', kitchen: 'فوتي للمطبخ', doody: 'سولفي وية دودي', table: 'نعيد ليلتنا', egg: 'لمّي البيض', yogurt: 'احلبي البقرة' })[s.id] || `گطفي ${ingredients[s.id]}`;
 function setNear(s) { if (s === near) return; near = s; act.hidden = !s; if (s) { act.innerHTML = (s.kind === 'crop' ? pic(s.id) : s.id === 'doody' ? pic('doody') : pic(s.id === 'house' ? 'go-house' : s.id === 'kitchen' ? 'go-kitchen' : 'dish-spaghetti')) + `<span>${actName(s)}</span>`; act.classList.remove('pop'); void act.offsetWidth; act.classList.add('pop'); } }
 const CAMS = ['ورا مريم', 'من فوگ', 'بعيونج'];
 function setCam(n) { save.cam = n; $('#b-cam span').textContent = CAMS[n]; w.setCam(n); }
@@ -91,6 +92,7 @@ w.onTap(async (x, y) => {
 async function visit(s) { const id = ++walking, got = await w.walkTo(s.dir, s.kind === 'crop' ? 1.05 : s.r + .35); if (!got || id !== walking || busy) return; use(s); }
 async function use(s) {
   if (go[s.id] && s.kind === 'place') { if (track === s.id) follow(null); return go[s.id](); }
+  if (s.id === 'table') { await ending(); quiet(false); return refresh(); }
   if (s.kind === 'place') { w.girl.act('wave'); w.girl.mood('happy', 3); sfx.ding(); return talk([['doody', any(doodySays)]]); }
   const r = order(), n = r?.need[s.id]; if (!s.ready) { w.bounce(s); sfx.soft(); return say('هاي بعدها دتكبر.'); }
   if (!n || (save.basket[s.id] || 0) >= n) { w.bounce(s); sfx.soft(); return say(n ? 'هذا يكفي، عندنا العدد.' : `${ingredients[s.id]}! نحتاجه لغير أكلة.`); }
@@ -146,12 +148,30 @@ async function malakScene() {
   await new Promise(done => { const e = document.createElement('div'); e.id = 'guess'; e.innerHTML = '<button><small>شكد عمر ملاك؟</small><b></b><small>المسي وعدّي</small></button>'; app().append(e); let i = 0; const b = $('b', e), show = () => { b.textContent = malak.guesses[i]; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); sfx.pluck(i); }; show(); $('button', e).focus({ preventScroll: true }); $('button', e).onclick = () => { if (i >= malak.guesses.length - 1) return; i++; show(); if (i === malak.guesses.length - 1) { sfx.win(); setTimeout(() => { e.remove(); done(); }, 1300); } }; });
   await talk(malak.outro); save.badge = true; store(); sfx.ding(); toast(`شارة جديدة: ${malak.badge}`, 'star'); await wait(1600); await w.go('play', .8);
 }
+// مشهد النهاية: ليل وفوانيس، يلتگون، يمسك إيدها ويشكرها، يرگصون، يبوسها، وتنسد الشاشة على شكل گلب
+const ramp = (f, a, b, ms) => new Promise(done => { const t0 = performance.now(), go = () => { const k = Math.min(1, (performance.now() - t0) / ms); f(a + (b - a) * (k * k * (3 - 2 * k))); k < 1 ? requestAnimationFrame(go) : done(); }; go(); });
+const offer = t => new Promise(done => { const e = document.createElement('button'); e.className = 'btn offer'; e.innerHTML = `${pic('heart')}<span>${esc(t)}</span>`; app().append(e); sfx.ding(); e.focus({ preventScroll: true }); e.onclick = () => { sfx.good(); e.classList.add('out'); setTimeout(() => e.remove(), 260); done(); }; });
+function iris() { // ستارة بيها فتحة گلب
+  const e = document.createElement('div'), [W, H] = w.size, big = Math.hypot(W, H) / 26; e.className = 'iris'; e.innerHTML = `<svg width="${W}" height="${H}" aria-hidden="true"><mask id="ir"><rect width="100%" height="100%" fill="#fff"/><path d="M0 14C-24-4-14-20 0-8 14-20 24-4 0 14Z" fill="#000"/></mask><rect width="100%" height="100%" mask="url(#ir)"/></svg><p><b>${esc(finale.end)}</b><span>${esc(finale.endSub)}</span></p>`; app().append(e);
+  const h = $('path', e), set = k => h.setAttribute('transform', `translate(${W / 2} ${H * .47}) scale(${k.toFixed(3)})`); set(big * 1.4); return { e, close: async () => { await ramp(set, big * 1.4, 3.2, 1500); await wait(750); await ramp(set, 3.2, 0, 480); e.classList.add('shut'); }, open: async () => { e.classList.remove('shut'); await wait(350); await ramp(set, 0, big * 1.4, 1100); e.remove(); } };
+}
 async function ending() {
-  w.malak(true); w.table(true); w.S.boboAt = { x: 1.35, y: 16.3, z: .6 }; w.endPose(); w.S.gx = .8; w.S.gz = 1.1; w.go('end', 3); app().classList.add('night'); w.night(true); await wait(3400); sfx.magic(); await w.doodyWalk(reduced ? 1 : 7); w.girl.act('cheer'); sfx.win(); w.burst(w.doodyPos(), 10); await w.go('dine', 1.4); await talk(finale.talk);
-  w.go('end', 1.8); w.party(true); sfx.magic(); const e = document.createElement('section'); e.id = 'finale'; e.className = 'screen';
-  e.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${heartSky(8, true)}</svg><h2>${esc(finale.line)}</h2><p>${esc(finale.after)}</p><button class="btn">نكمل سوة</button>`; app().append(e);
-  await new Promise(r => { $('.btn', e).onclick = () => { sfx.tap(); r(); }; }); e.classList.add('out'); setTimeout(() => e.remove(), 300); save.ended = true; store();
-  app().classList.remove('night'); w.night(false); w.party(false); w.S.boboAt = null; w.S.gx = w.S.gz = 0; w.doodyHome(); w.face(null); await w.go('play', 1.6);
+  quiet(true); const F = finale, slow = reduced ? .3 : 1; follow(null); app().classList.add('cine'); w.malak(true); w.table(true); w.doodyFree(); w.endPose(); w.S.boboAt = { x: 1.0, y: 15.6, z: .4 }; w.S.gx = -.95; w.S.gz = 1.2; w.go('end', 3); app().classList.add('night'); w.night(true); w.lanterns(true); waltz(true); await wait(3400 * slow); sfx.magic(); w.girl.act('wave'); await w.doodyWalk(7 * slow);
+  // كل واحد يركض للثاني
+  const [dx, dz] = w.doodyXZ(); w.duetOn(.2, 2.1); const { g, d } = w.duetSpot(); w.go('duet', 2.2); w.girl.mood('happy', 6); w.S.boboAt = { x: 2.1, y: 15.9, z: .6 };
+  await Promise.all([w.girlPath([[-.95, 1.2], [-2.0, 1.9], [-1.4, 2.4], g], 2.6 * slow, 5), w.doodyPath([[dx, dz], [1.5, -1.6], [1.75, .4], d], 3.2 * slow, 4)]); w.pathsOff(); w.girl.act('hop'); w.burst(w.headPos(), 8); sfx.win(); await w.duet({ D: 1.06, cd: 4.6, ch: 1.5, cl: .95, ca: 0 }, 1.6 * slow);
+  await talk(F.meet); sfx.magic(); w.burst(w.doodyPos(), 12); await ramp(w.helmet, 1, 0, 700); w.doodyMood('happy'); w.duet({ cd: 3.7, ch: 1.35, cl: .98 }, 1.4); await wait(600); await talk(F.face); w.doodyMood('open');
+  // مسكة الإيد وبوسة الإيد
+  await offer(F.ask); await w.duet({ hold: 1, D: .86, open: .42, cd: 3.5, ch: 1.2, cl: .86 }, 1.7 * slow); w.burst(w.headPos(), 6); w.girl.mood('happy', 3); await talk(F.hand); w.doodyMood('kiss'); await w.duet({ up: 1 }, 1.3 * slow); sfx.kiss(); w.burst(w.headPos(), 7); w.girl.mood('blink', 1.6); await wait(1000); await w.duet({ up: 0 }, 1 * slow); w.doodyMood('happy'); w.duet({ cd: 3.8, ch: 1.35, cl: .97 }, 1.5); await talk(F.thanks);
+  // الرگصة
+  w.girl.mood('happy', 11 * slow); w.swirl(); w.duet({ open: .1, step: 1, cd: 5.0, ch: 1.9 }, 1 * slow); await wait(1000 * slow); await w.duet({ phi: Math.PI * 4, ca: .45 }, 10 * slow); w.duet({ step: 0, open: .42, ca: 0, cd: 3.7, ch: 1.3, cl: 1.0 }, 1.6 * slow); await wait(1500 * slow); w.doodyMood('open'); await talk(F.before);
+  // البوسة
+  w.girl.mood('blink', 7); w.doodyMood('kiss'); w.S.boboAt = { x: 1.9, y: 15.6, z: 1.2 }; ramp(w.glow, 0, 1, 2600); await w.duet({ lean: 1, D: .62, open: .16, pop: 1, cd: 3.3, ch: 1.25, cl: 1.05, ca: -.12 }, 2.6 * slow); sfx.kiss(); w.swirl(); w.burst(w.headPos(), 16); await w.duet({ ca: .16 }, 3 * slow); ramp(w.glow, 1, .3, 1500); w.girl.mood('happy', 8); w.doodyMood('happy'); await w.duet({ lean: .2, D: .84, open: .5, pop: 0, cd: 3.8, ch: 1.4, cl: .98, ca: 0 }, 1.5 * slow); await talk(F.after);
+  // الكاميرا ترجع، نجمة ترسم قوس، وألعاب نارية
+  w.party(true); w.girl.mood('happy', 60); w.fireworks(true, sfx.boom); w.duet({ cd: 10.5, ch: 3.6, cl: 4.0, ca: -.1 }, 6.5 * slow); await wait(1800 * slow); sfx.magic(); w.starArc(); const e = document.createElement('section'); e.id = 'finale'; e.className = 'screen'; await wait(1500 * slow);
+  e.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true">${heartSky(8, true)}</svg><h2>${esc(F.line)}</h2><p>${esc(F.sub)}</p><button class="btn">نكمل سوة</button>`; app().append(e);
+  await new Promise(r => { $('.btn', e).onclick = () => { sfx.tap(); r(); }; }); e.classList.add('out'); setTimeout(() => e.remove(), 300); if (!PREVIEW) { save.ended = true; store(); } await w.duet({ cd: 3.6, ch: 1.5, cl: 1.0, ca: 0 }, 2.4 * slow); const ir = iris(); await ir.close(); sfx.magic(); await wait(2600);
+  app().classList.remove('night', 'cine'); w.night(false); w.party(false); w.fireworks(false); w.lanterns(false); waltz(false); w.duetOff(); w.S.boboAt = null; w.doodyHome(); w.face(null); await w.go('play', .1); await ir.open();
 }
 async function daily() {
   const t = today(), day = days[t.slice(5)], fresh = news.filter(n => !save.news.includes(n.id));
@@ -174,10 +194,11 @@ async function wakeUp(dir) { // أول مرة: الضوء يبدي من مكان
 }
 async function comeBack() { initAudio(save.sound); land(); sfx.magic(); w.boboIn(); await w.go('play', 2); settle(); w.girl.act('wave'); hud.hidden = false; quiet(false); refresh(); if (save.pending >= 0) return after(save.pending); say(any(hello)); await daily(); await newOrder(); }
 
+async function preview() { initAudio(save.sound); w.awake(); for (let i = 0; i < 5; i++) w.bloom(i, true); w.bridge(5, true); land(); sfx.magic(); w.boboIn(); await w.go('play', 2); settle(); hud.hidden = false; await ending(); quiet(false); refresh(); }
 document.fonts?.load('700 20px Baloo', 'كوكب').catch(() => {});
 if (save.woke) { const n = save.pending >= 0 ? save.pending : save.stage; for (let i = 0; i < n; i++) w.bloom(i, true); w.bridge(n, true); w.sleep(); w.awake(); if (save.stage > 3 || save.stage === 3 && save.pending < 0) w.malak(true); if (save.ended) { w.table(true); w.doodyHome(); } } else w.sleep();
 w.butterflies(save.woke ? flies() : 0); w.start(); await wait(300);
 sub.textContent = save.woke ? 'أهلاً بالملكة! المسي الكوكب حتى ننزل.' : 'كوكب صغير نايم، ينتظر لمسة من إيدج.'; $('#title').classList.add('ready'); loadModels.once('food').catch(() => {}); // المطبخ يتحمل بالخلفية
-const dir = await new Promise(r => { onPlanet = (x, y) => { const d = w.groundHit(x, y); if (!d) { sub.textContent = 'المسي الكوكب نفسه.'; sfx.soft(); return; } onPlanet = null; r(d.clone()); }; }); (save.woke ? comeBack() : wakeUp(dir)).catch(err => { console.error(err); quiet(false); hud.hidden = false; });
+const dir = await new Promise(r => { if (window.TRIAL) { const b = document.createElement('button'); b.className = 'btn trial'; b.textContent = 'شوف مشهد النهاية'; app().append(b); b.onclick = () => { PREVIEW = true; b.remove(); onPlanet = null; r(new Q()); }; w.hooks.push(() => { if (!onPlanet) b.remove(); }); } onPlanet = (x, y) => { const d = w.groundHit(x, y); if (!d) { sub.textContent = 'المسي الكوكب نفسه.'; sfx.soft(); return; } onPlanet = null; r(d.clone()); }; }); (PREVIEW ? preview() : save.woke ? comeBack() : wakeUp(dir)).catch(err => { console.error(err); quiet(false); hud.hidden = false; });
 document.addEventListener('visibilitychange', () => { const h = document.hidden; pauseAudio(h); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -27,6 +27,7 @@ Settings ← Pages ← Source: **Deploy from a branch** ← الفرع `main` و
 
 - محلياً: `python3 -m http.server` وافتح `http://localhost:8000`.
 - يوم خاص: ضيف `?day=08-04` للرابط.
+- مشهد النهاية مباشرة: ضيف `?nihaya` للرابط (ما يغير التقدم).
 
 ## الكود
 

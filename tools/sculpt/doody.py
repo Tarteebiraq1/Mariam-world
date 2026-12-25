@@ -10,10 +10,10 @@ ears = [q for s in PM for q in [ell((s * .315, 1.15, -.01), (.034, .058, .046), 
 def smooth(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
 def beardprims(): # لحية قصيرة وناعمة، حدها مدور ويذوب بالجلد
     top = lambda a: np.interp(a, (0, .05, .10, .15, .20, .245, .28, .32), (1.092, 1.090, 1.066, 1.048, 1.058, 1.092, 1.155, 1.24))
-    back = lambda y: np.interp(y, (.88, 1.0, 1.10, 1.24), (-.09, -.04, .015, .04))
+    back = lambda y: np.interp(y, (.88, 1.0, 1.08, 1.16, 1.24), (-.17, -.135, -.075, .005, .035))
     def f(P):
         x, y, z = P.T; e = np.minimum(top(np.sqrt(x * x + .0009)) - y, (z - back(y)) * .8); return np.maximum(np.maximum(skull.d(P, pad=.5) - (.020 * smooth(e / .045) - .004), -e * .6), -y + .8)
-    return [field(f, (-.34, .86, -.12), (.34, 1.26, .36), k=.02), *[tube([(s * .003, 1.090, .296), (s * .038, 1.094, .294), (s * .074, 1.080, .277), (s * .098, 1.056, .258)], (.0135, .0185, .0165, .006), k=.016, n=12) for s in PM]]
+    return [field(f, (-.34, .86, -.20), (.34, 1.26, .36), k=.02), *[tube([(s * .003, 1.090, .296), (s * .038, 1.094, .294), (s * .074, 1.080, .277), (s * .098, 1.056, .258)], (.0135, .0185, .0165, .006), k=.016, n=12) for s in PM]]
 def beard():
     def col(P, N): y = P[:, 1]; m = smooth((1.12 - y) / .2) * np.clip(1.15 - np.abs(P[:, 0]) / .3, 0, 1); return rgb('#5A3A2B') + (rgb('#9A6545') - rgb('#5A3A2B')) * (m * .8)[:, None]
     return Part(beardprims(), col, tris=5200, h=.0075)

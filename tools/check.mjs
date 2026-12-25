@@ -19,5 +19,5 @@ for (const k in ingredients) { ui(k); assert.ok(['pull', 'shake', 'reap', 'tap']
 recipes.forEach(r => ui('dish-' + r.id)); Object.keys(hats).forEach(h => ui('hat-' + h)); for (const [n, need] of Object.values({ ...hoodies, ...hats })) assert.ok(n && need >= 0);
 // الدلع بس لدودي: بوبو والباقين يحترموها
 const pet = /بيبي|باباتي|مريمي/, not = (who, t) => assert.ok(!pet.test(t) || t.includes('دودي'), `الدلع بس لدودي، مو ${who}: ${t}`);
-[...bobo.hello, ...bobo.chatter, ...questions.map(q => q.say)].forEach(t => not('بوبو', t)); [...bobo.jealousy, ...bobo.malak.intro, ...bobo.malak.outro, ...finale.talk].forEach(([who, t]) => who !== 'doody' && not(who, t));
+[...bobo.hello, ...bobo.chatter, ...questions.map(q => q.say)].forEach(t => not('بوبو', t)); [...bobo.jealousy, ...bobo.malak.intro, ...bobo.malak.outro, ...['meet', 'face', 'hand', 'thanks', 'before', 'after'].flatMap(k => finale[k])].forEach(([who, t]) => who !== 'doody' && not(who, t));
 console.log(`تمام: ${questions.length} سؤال، ${stars.length} نجوم، ${news.length} رسائل جديدة`);
