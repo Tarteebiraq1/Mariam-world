@@ -51,7 +51,21 @@ export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
   const [hips, chest, aL, fL, aR, fR, tL, sL, tR, sR] = bones;
   const head = new T.Group(); head.position.set(0, .27, 0); head.scale.setScalar(.94); chest.add(head); // مفصل الرگبة عند 0.93
   const on = (name, m, pivot) => { const h = new T.Group(), k = shadow(new T.Mesh(geo(name), m)); h.position.set(pivot[0], pivot[1] - .93, pivot[2]); k.position.set(-pivot[0], -pivot[1], -pivot[2]); h.add(k); head.add(h); return h; };
-  on('m.head', mat, [0, .93, 0]); on('m.hair', hairMat, [0, .93, 0]); const back = on('m.back', hairMat, [0, 1.3, -.1]), lockL = on('m.lockL', hairMat, [-.33, 1.2, .08]), lockR = on('m.lockR', hairMat, [.33, 1.2, .08]);
+  on('m.head', mat, [0, .93, 0]); on('m.hair', hairMat, [0, .93, 0]);
+  // الشعر الطويل: فوگه يتبع الراس، وجوه يتبع الصدر حتى ما يطب بالجسم من تركض أو تلتفت. وبالأخير الشيدر يدفع أي شعرة تلمس الجسم أو الإيد لبرا
+  const restC = new T.Group(); restC.position.copy(head.position); restC.scale.copy(head.scale); chest.add(restC);
+  const strand = (name, p) => { const G = geo(name); if (!G.attributes.skinWeight) { const y = G.attributes.position, w = new Float32Array(y.count * 4), ix = new Uint8Array(y.count * 4); for (let i = 0; i < y.count; i++) { let t = Math.min(1, Math.max(0, (1.24 - y.getY(i)) / .50)); t = t * t * (3 - 2 * t); w[i * 4] = 1 - t; w[i * 4 + 1] = t; ix[i * 4 + 1] = 1; } G.setAttribute('skinWeight', new T.BufferAttribute(w, 4)); G.setAttribute('skinIndex', new T.BufferAttribute(ix, 4)); }
+    const top = new T.Bone(), low = new T.Bone(), inv = v => new T.Matrix4().makeTranslation(-v[0], -v[1], -v[2]); head.add(top); low.position.set(p[0], p[1] - .93, p[2]); restC.add(low); const k = shadow(new T.SkinnedMesh(G, hairMat)); k.frustumCulled = false; g.add(k); k.bind(new T.Skeleton([top, low], [inv([0, .93, 0]), inv(p)]), new T.Matrix4()); return low; };
+  const back = strand('m.back', [0, 1.02, -.12]), lockL = strand('m.lockL', [-.30, 1.0, .12]), lockR = strand('m.lockR', [.30, 1.0, .12]);
+  // كبسولات الجسم: [العظم، من، إلى، نصف القطر بالبداية والنهاية] بإحداثيات الوضع الأصلي
+  const CAPS = [[0, [0, .50, .01], [0, .70, .0], .165, .148], [1, [-.11, .745, -.01], [.11, .745, -.01], .098, .098], [1, [-.075, .815, -.135], [.075, .815, -.135], .092, .092], [1, [0, .80, -.01], [0, .97, -.01], .10, .058],
+    [2, [-.165, .765, -.005], [-.285, .615, .005], .083, .080], [3, [-.285, .615, .005], [-.385, .470, .055], .080, .066], [4, [.165, .765, -.005], [.285, .615, .005], .083, .080], [5, [.285, .615, .005], [.385, .470, .055], .080, .066]];
+  const capA = { value: CAPS.map(c => new T.Vector4(0, 0, 0, c[3])) }, capB = { value: CAPS.map(c => new T.Vector4(0, 0, 0, c[4])) }, prev = hairMat.onBeforeCompile, key = hairMat.customProgramCacheKey(), mA = new T.Matrix4(), vA = new T.Vector3();
+  hairMat.onBeforeCompile = (s, r) => { prev(s, r); Object.assign(s.uniforms, { capA, capB }); s.vertexShader = `uniform vec4 capA[${CAPS.length}]; uniform vec4 capB[${CAPS.length}];\n` + s.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+    #ifdef USE_SKINNING
+    for(int n=0;n<2;n++) for(int i=0;i<${CAPS.length};i++){ vec3 a=capA[i].xyz, ba=capB[i].xyz-a; float h=clamp(dot(transformed-a,ba)/dot(ba,ba),0.,1.); vec3 q=transformed-a-ba*h; float r=mix(capA[i].w,capB[i].w,h)+.010, d=length(q); if(d<r) transformed+=q/max(d,1e-4)*(r-d); }
+    #endif`); }; hairMat.customProgramCacheKey = () => key + '|caps';
+  const fitCaps = () => { g.updateWorldMatrix(true, true); const gi = new T.Matrix4().copy(g.matrixWorld).invert(); CAPS.forEach(([b, a, z], i) => { mA.multiplyMatrices(gi, bones[b].matrixWorld).multiply(skin.skeleton.boneInverses[b]); vA.set(...a).applyMatrix4(mA); capA.value[i].set(vA.x, vA.y, vA.z, capA.value[i].w); vA.set(...z).applyMatrix4(mA); capB.value[i].set(vA.x, vA.y, vA.z, capB.value[i].w); }); };
   const faces = {}, face = m => faces[m] ||= paintFace(m); faceMat.map = face('open'); const fm = on('m.face', faceMat, [0, .93, 0]); fm.children[0].castShadow = false; fm.children[0].renderOrder = 2; face('blink');
   let hat = null; const setHat = n => { hat?.removeFromParent(); hat = n ? on('h.' + n, mat, [0, .93, 0]) : null; };
   let walk = 0, run = 0, blink = 2, mood = 'open', moodT = 0, act = null, actT = 0, ph = 0, lean = 0;
@@ -64,21 +78,22 @@ export function makeMaryam(mat, hairMat, faceMat, outfit = 'pink') {
     update(t, dt, speed = 0, swim = false) {
       const e = Math.min(1, dt * 9); walk = lerp(walk, speed > .15 ? 1 : 0, e); run = lerp(run, speed > 4.4 ? 1 : 0, e * .6); ph += dt * (6.4 + run * 4.2 + Math.min(speed, 6) * .5) * (walk > .02 ? 1 : 0); const s = Math.sin(ph), c = Math.cos(ph), idle = 1 - walk, br = Math.sin(t * 1.9);
       const amp = .55 + run * .35; tL.rotation.x = -s * amp * walk; tR.rotation.x = s * amp * walk; sL.rotation.x = Math.max(0, c) * (.7 + run * .7) * walk; sR.rotation.x = Math.max(0, -c) * (.7 + run * .7) * walk;
-      const ax = .5 + run * .45; aL.rotation.set(s * ax * walk + idle * br * .02, 0, .30 - run * .1 + idle * br * .025); aR.rotation.set(-s * ax * walk + idle * br * .02, 0, -.30 + run * .1 - idle * br * .025); fL.rotation.set(-(.28 + run * .9) * walk - .1, 0, 0); fR.rotation.set(-(.28 + run * .9) * walk - .1, 0, 0);
+      const ax = .5 + run * .45; aL.rotation.set(s * ax * walk + idle * br * .02, 0, .30 - walk * .12 - run * .22 + idle * br * .025); aR.rotation.set(-s * ax * walk + idle * br * .02, 0, -.30 + walk * .12 + run * .22 - idle * br * .025); fL.rotation.set(-(.28 + run * .9) * walk - .1, 0, 0); fR.rotation.set(-(.28 + run * .9) * walk - .1, 0, 0);
       hips.position.y = .45 + Math.abs(c) * (.028 + run * .03) * walk + br * .004 * idle; hips.rotation.set(walk * (.05 + run * .12), s * .07 * walk + Math.sin(t * .7) * .03 * idle, s * .035 * walk + Math.sin(t * .7) * .025 * idle); chest.rotation.set(br * .012, -s * .1 * walk, -s * .03 * walk);
       let hx = -walk * (.04 + run * .1) + br * .012 + this.look.y, hy = this.look.x + Math.sin(t * .53) * .12 * idle, hz = Math.sin(t * .9) * .03 + s * .02 * walk, off = 0, roll = 0;
       if (act) { actT += dt; const k = Math.min(1, actT / acts[act]), b = Math.sin(k * Math.PI), q = Math.sin(k * 26);
-        if (act === 'hop') { off = b * .34; for (const a of [aL, aR]) a.rotation.z += (a === aL ? -1 : 1) * b * 2.1; tL.rotation.x -= b * .5; tR.rotation.x += b * .3; sL.rotation.x += b * .9; }
-        else if (act === 'cheer') { off = Math.abs(Math.sin(k * Math.PI * 3)) * .15 * (1 - k * .3); aL.rotation.z -= 2.25 * Math.min(1, b * 2); aR.rotation.z += 2.25 * Math.min(1, b * 2); fL.rotation.x = fR.rotation.x = -.3; roll = Math.sin(k * 12) * .09; }
-        else if (act === 'wave') { aR.rotation.z += 2.2 * Math.min(1, b * 3); fR.rotation.z = Math.sin(t * 13) * .5 * Math.min(1, b * 3); hz += .1 * b; }
-        else if (act === 'pull') { hips.rotation.x += .85 * (1 - k) + .1; chest.rotation.x += .35 * (1 - k); aL.rotation.x = aR.rotation.x = -1.15 - (1 - k) * .3; aL.rotation.z = .1; aR.rotation.z = -.1; tL.rotation.x = -.45 * (1 - k); tR.rotation.x = -.45 * (1 - k); sL.rotation.x = sR.rotation.x = .8 * (1 - k); hx -= .4 * (1 - k); }
-        else if (act === 'shake') { aL.rotation.x = aR.rotation.x = -1.5; aL.rotation.z = .15; aR.rotation.z = -.15; hips.rotation.z += q * .12; aL.rotation.y = aR.rotation.y = q * .3; }
+        if (act === 'hop') { off = b * .34; for (const a of [aL, aR]) a.rotation.z += (a === aL ? -1 : 1) * b * 1.65; tL.rotation.x -= b * .5; tR.rotation.x += b * .3; sL.rotation.x += b * .9; }
+        else if (act === 'cheer') { off = Math.abs(Math.sin(k * Math.PI * 3)) * .15 * (1 - k * .3); aL.rotation.z -= 1.8 * Math.min(1, b * 2); aR.rotation.z += 1.8 * Math.min(1, b * 2); fL.rotation.x = fR.rotation.x = -.3; roll = Math.sin(k * 12) * .09; }
+        else if (act === 'wave') { aR.rotation.z += 1.85 * Math.min(1, b * 3); fR.rotation.z = Math.sin(t * 13) * .5 * Math.min(1, b * 3); hz += .1 * b; }
+        else if (act === 'pull') { hips.rotation.x += .85 * (1 - k) + .1; chest.rotation.x += .35 * (1 - k); aL.rotation.x = aR.rotation.x = -1.15 - (1 - k) * .3; aL.rotation.z = -.22; aR.rotation.z = .22; tL.rotation.x = -.45 * (1 - k); tR.rotation.x = -.45 * (1 - k); sL.rotation.x = sR.rotation.x = .8 * (1 - k); hx -= .4 * (1 - k); }
+        else if (act === 'shake') { aL.rotation.x = aR.rotation.x = -1.5; aL.rotation.z = -.2; aR.rotation.z = .2; hips.rotation.z += q * .12; aL.rotation.y = aR.rotation.y = q * .3; }
         else if (act === 'reap') { aR.rotation.x = -1.3 + b * .4; aR.rotation.y = lerp(-.9, .9, k); aR.rotation.z = -.1; hips.rotation.y += lerp(.3, -.35, k); hips.rotation.x += .3; }
         else if (act === 'pick') { hips.rotation.x += b * .9; chest.rotation.x += b * .3; aR.rotation.x = -1.2 * b; tL.rotation.x -= b * .5; tR.rotation.x -= b * .5; sL.rotation.x += b; sR.rotation.x += b; hips.position.y -= b * .06; }
         if (k >= 1) { act = null; } }
       if (swim) { tL.rotation.x = -.7 + s * .2; tR.rotation.x = -.7 - s * .2; sL.rotation.x = sR.rotation.x = .5; aL.rotation.z -= .55; aR.rotation.z += .55; }
       g.children[0].position.y += off; hips.rotation.z += roll; head.rotation.set(hx, hy, hz);
-      lean = lerp(lean, -walk * (.16 + run * .3) - off * .8, Math.min(1, dt * 6)); back.rotation.set(lean + Math.sin(t * 2.3) * .025, 0, Math.sin(t * 1.5) * .025 - s * .06 * walk); lockL.rotation.set(-lean * .5 + Math.sin(t * 2.1) * .03, 0, Math.sin(t * 1.7) * .02 - s * .04 * walk); lockR.rotation.set(-lean * .5 + Math.sin(t * 2.2 + 1) * .03, 0, Math.sin(t * 1.8) * .02 - s * .04 * walk);
+      lean = lerp(lean, walk * (.07 + run * .20) + off * .7, Math.min(1, dt * 6)); const bob = Math.abs(c) * walk * (.03 + run * .05); // الشعر يطير لوره بعكس الركض
+      back.rotation.set(lean + bob + Math.sin(t * 2.3) * .02 * idle, 0, Math.sin(t * 1.5) * .02 - s * .05 * walk); lockL.rotation.set(-bob * .8 + Math.sin(t * 2.1) * .015 - .01, 0, -lean * .22 + Math.sin(t * 1.7) * .012); lockR.rotation.set(-bob * .8 + Math.sin(t * 2.2 + 1) * .015 - .01, 0, lean * .22 + Math.sin(t * 1.8) * .012); fitCaps();
       if (moodT > 0) { moodT -= dt; if (moodT <= 0) mood = 'open'; } let f = mood; if (mood !== 'happy') { if (t > blink) f = 'blink'; if (t > blink + .13) { blink = t + 1.8 + Math.random() * 3.2; f = mood; } } faceMat.map = face(f);
     },
   };
@@ -93,24 +108,28 @@ export function makeBobo(mat) {
   } };
 }
 export function makeMalak(mat) { const m = new T.Mesh(geo('k.body'), mat); m.castShadow = true; return m; }
-// عيون دودي وحمرة خفيفة. الحواجب واللحية والشعر منحوتين (tools/sculpt/doody.py)
-function paintDoody() {
-  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round';
+// وجه دودي: عيون جوزية دافية، حمرة، وابتسامة فوگ اللحية. الشعر والحواجب واللحية منحوتين (tools/sculpt/doody.py)
+function paintDoody(mood) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), DARK = '#2A1A18'; g.lineCap = g.lineJoin = 'round';
   for (const s of [-1, 1]) {
-    let k = g.createRadialGradient(X(s * .165), Y(1.128), 0, X(s * .165), Y(1.128), 95); k.addColorStop(0, 'rgba(226,96,84,.34)'); k.addColorStop(1, 'rgba(226,96,84,0)'); g.fillStyle = k; g.fillRect(0, 0, S, S);
-    g.save(); g.translate(X(s * .108), Y(1.198)); g.scale(s * 1.2, 1.18);
-    const eye = new Path2D('M-90 18C-78-46-42-84 8-88 56-90 90-54 98-8 82 42 50 72 2 74-48 74-82 52-90 18Z'), ix = -2, iy = -4;
-    g.save(); g.fillStyle = '#FFFDFB'; g.fill(eye); g.clip(eye); k = g.createRadialGradient(ix, iy + 26, 6, ix, iy, 76); k.addColorStop(0, '#A2683C'); k.addColorStop(.45, '#623A20'); k.addColorStop(.85, '#2C170D'); k.addColorStop(1, '#170A06'); g.fillStyle = k; g.beginPath(); g.ellipse(ix, iy, 62, 74, 0, 0, 7); g.fill();
-    g.fillStyle = '#120705'; g.beginPath(); g.ellipse(ix, iy - 2, 29, 36, 0, 0, 7); g.fill(); k = g.createLinearGradient(0, -90, 0, -26); k.addColorStop(0, 'rgba(46,20,20,.7)'); k.addColorStop(1, 'rgba(46,20,20,0)'); g.fillStyle = k; g.fillRect(-110, -96, 220, 76);
-    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(ix - s * 22, iy - 30, 17, 21, s * .3, 0, 7); g.fill(); g.beginPath(); g.ellipse(ix + s * 22, iy + 30, 9, 11, 0, 0, 7); g.fill(); g.restore();
-    g.fillStyle = '#1C1011'; g.fill(new Path2D('M-98 26C-90-54-50-102 10-106 68-106 104-62 112-2 102 2 96-2 92-10 80-52 50-78 8-76-40-74-74-38-86 22-88 32-96 34-98 26Z')); // جفن ثخين
-    g.strokeStyle = 'rgba(120,66,52,.55)'; g.lineWidth = 6; g.beginPath(); g.moveTo(-44, 82); g.quadraticCurveTo(8, 100, 56, 74); g.stroke(); g.restore();
+    let k = g.createRadialGradient(X(s * .172), Y(1.095), 0, X(s * .172), Y(1.095), 92); k.addColorStop(0, 'rgba(244,112,112,.5)'); k.addColorStop(1, 'rgba(244,112,112,0)'); g.fillStyle = k; g.fillRect(0, 0, S, S);
+    g.save(); g.translate(X(s * .112), Y(1.182)); g.scale(s * 1.36, 1.32);
+    if (mood !== 'open') { g.strokeStyle = DARK; g.lineWidth = 20; g.beginPath(); g.moveTo(-68, mood === 'happy' ? 26 : 4); g.quadraticCurveTo(0, mood === 'happy' ? -66 : 44, 68, mood === 'happy' ? 26 : 4); g.stroke(); g.restore(); continue; }
+    const eye = new Path2D('M-74 6C-74-58-40-94 2-94 46-94 76-56 76 4 76 58 44 88 2 88-42 88-74 58-74 6Z'); g.save(); g.fillStyle = '#FFFDFB'; g.fill(eye); g.clip(eye);
+    k = g.createRadialGradient(0, 34, 6, 0, 0, 90); k.addColorStop(0, '#B57A4B'); k.addColorStop(.45, '#6E4327'); k.addColorStop(.85, '#341D12'); k.addColorStop(1, '#1D0F0A'); g.fillStyle = k; g.beginPath(); g.ellipse(-3, 0, 66, 84, 0, 0, 7); g.fill(); g.fillStyle = '#150907'; g.beginPath(); g.ellipse(-3, -4, 33, 43, 0, 0, 7); g.fill();
+    k = g.createLinearGradient(0, -94, 0, -20); k.addColorStop(0, 'rgba(50,24,24,.6)'); k.addColorStop(1, 'rgba(50,24,24,0)'); g.fillStyle = k; g.fillRect(-90, -96, 180, 80);
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(-3 - s * 23, -36, 21, 26, s * .3, 0, 7); g.fill(); g.beginPath(); g.ellipse(-3 + s * 25, 34, 11, 14, 0, 0, 7); g.fill(); g.restore();
+    g.strokeStyle = DARK; g.lineWidth = 15; g.beginPath(); g.moveTo(-76, -8); g.bezierCurveTo(-68, -70, -34, -99, 4, -99); g.bezierCurveTo(44, -99, 74, -68, 82, -12); g.stroke(); g.restore();
   }
+  // ابتسامة: أسنان ولسان، بنفس رسمة مريم
+  g.save(); g.translate(X(0), Y(1.052)); g.scale(1.5, 1.24); const m = new Path2D('M-70-16C-34-6 34-6 70-16 66 30 36 52 0 52S-66 30-70-16Z'); g.fillStyle = '#8E2A3A'; g.fill(m); g.save(); g.clip(m); g.fillStyle = '#FF8D98'; g.beginPath(); g.ellipse(0, 56, 40, 26, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.roundRect(-60, -30, 120, 32, 12); g.fill(); g.restore(); g.restore();
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export function makeDoody(mat) {
   const g = new T.Group(), m = new T.Mesh(geo('d.body'), mat); m.castShadow = true; g.add(m);
-  const h = new T.Mesh(geo('d.head'), mat); h.castShadow = true; g.add(h); const f = new T.Mesh(geo('d.face'), new T.MeshBasicMaterial({ map: paintDoody(), transparent: true, depthWrite: false })); f.renderOrder = 2; g.add(f);
+  const faces = {}, face = n => faces[n] ||= paintDoody(n), fm = new T.MeshBasicMaterial({ map: face('open'), transparent: true, depthWrite: false }), head = new T.Group(), P = .93, on = (n, mt) => { const o = new T.Mesh(geo(n), mt); o.position.y = -P; head.add(o); return o; };
+  head.position.y = P; g.add(head); on('d.head', mat).castShadow = true; on('d.face', fm).renderOrder = 2; face('blink'); let blink = 2;
+  g.userData.update = (t, happy) => { if (t > blink + .13) blink = t + 2 + Math.random() * 3; fm.map = face(happy ? 'happy' : t > blink ? 'blink' : 'open'); head.rotation.set(Math.sin(t * 1.3) * .025, Math.sin(t * .6) * .07, Math.sin(t * .9) * .045); m.scale.y = 1 + Math.sin(t * 2) * .006; }; // يرمش ويتنفس، حتى ما يبين تمثال
   const glass = new T.Mesh(new T.SphereGeometry(.46, 30, 22), new T.MeshBasicMaterial({ color: '#DDF2FF', transparent: true, opacity: .13, depthWrite: false })); glass.position.y = 1.22; glass.renderOrder = 3; g.add(glass);
   const ring = new T.Mesh(new T.TorusGeometry(.462, .02, 10, 44), new T.MeshBasicMaterial({ color: '#fff' })); ring.position.y = 1.22; g.add(ring); return g;
 }

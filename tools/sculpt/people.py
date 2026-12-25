@@ -132,5 +132,5 @@ if __name__ == '__main__':
     suit = [cone((0, .42, 0), (0, .72, 0), .205, .18, k=.05, sc=(1.05, 1, .88))]
     for s in PM: suit += [cone((s * .17, .76, 0), (s * .3, .57, .03), .085, .08, k=.045), cone((s * .3, .57, .03), (s * .36, .45, .08), .08, .072, k=.03), cone((s * .1, .36, 0), (s * .105, .14, .01), .11, .098, k=.05)]
     K.add('d.body', build([Part(suit, '#DDE5F8', '#FFFFFF', tris=3600, h=.011), Part([tor((0, .865, 0), .17, .05), *[tor((s * .335, .5, .055), .068, .026, R=rot(25, 0, s * 30)) for s in PM]], '#7F9BE0', '#A9BFF2', tris=1500), Part([ell((s * .378, .41, .1), (.06, .065, .055)) for s in PM] + [ell((s * .108, .065, .035), (.1, .07, .14)) for s in PM], '#7F9BE0', '#9CB3EE', tris=1300, h=.011), Part([box((0, .62, -.2), (.14, .17, .06), r=.045)], '#7F9BE0', '#A9BFF2', tris=600), Part([ell((s * .026, .665, .175), (.034, .034, .02), k=.01) for s in PM] + [cone((0, .655, .18), (0, .612, .188), .034, .006, k=.012, sc=(1, 1, .6))], '#E8476F', '#FF7F9C', tris=400, h=.007)]))
-    K.add('d.head', doody.head()); face, uv = mask(doody.skull); K.add('d.face', face, uv=uv)
+    K.add('d.head', doody.head()); face, uv = mask(doody.over); K.add('d.face', face, uv=uv)
     K.save(os.path.join(os.path.dirname(__file__), '../../assets/people'))
