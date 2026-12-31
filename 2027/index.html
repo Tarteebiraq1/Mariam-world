@@ -129,14 +129,12 @@ function make(o){
       {k:'floss',h:'h2',x:.2,y:.66,s:.95,c:3,ph:0,neck:1},
       {k:'jack',h:'d',x:.5,y:.74,s:1.05,c:2,ph:.5},
       {k:'floss',h:'h1',x:.8,y:.66,s:.95,c:4,ph:Math.PI,flip:1},
-      {k:'heli',h:'m1',s:.78,c:1,ph:0},
-      {k:'rocket',h:'w1',s:.78,c:5,ph:0},
-      {k:'break',h:'k1',x:.5,y:.47,s:.62,c:0,ph:0},
+      {k:'break',h:'k1',x:.5,y:.53,s:.6,c:0,ph:0},
     ];
     const mini=['k2','h1','m1','k1','h2','w1','d'];
     for(let i=0;i<7;i++)crew.push({k:'mini',h:mini[i],i,s:.4,c:i%6,ph:i*.7});
     crew.forEach(d=>{d.u=u;d.spin=0;d.boing=0});
-    bouncers=[['k2',.17],['d',.12],['k1',.11]].map(([h,s],i)=>({h,x:W*(.2+.3*i),y:H*.3,vx:(i%2?-1:1)*W*(.32+.1*i),vy:-H*.2,s:u*s,r:0,vr:(i%2?-1:1)*3,sq:0}));
+    bouncers=[];
     kitty={x:W*.2,dir:1,p:0,hop:0,flipN:0,s:u*.3}}
   function limb(g,x,y,a1,l1,a2,l2,w,col){const ex=x+Math.cos(a1)*l1,ey=y+Math.sin(a1)*l1,hx=ex+Math.cos(a2)*l2,hy=ey+Math.sin(a2)*l2;
     g.strokeStyle=col;g.lineWidth=w;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(ex,ey,hx,hy);g.stroke();return[hx,hy]}
@@ -156,7 +154,15 @@ function make(o){
       case 'rocket':return{tilt:0,arms:[-2.6+s*.6,-2.8,-0.5-s*.6,-.3],legs:[1.3+s*.9,1.1+c*.9,1.8-s*.9,2+c*.9],sx:1,sy:1,jump:0,hr:s*.3};
       case 'break':return{tilt:0,arms:[Math.PI-.2,Math.PI+.4*s,.2,-.4*s],legs:[-2.2+s*.5,-2.4+s*.8,-.9-s*.5,-.7-s*.8],sx:1,sy:1,jump:0,hr:0};
       default:return{tilt:s*.3,arms:[-2.6,-2.9+s,-.5,-.2-s],legs:[1.8,1.6,1.3,1.5],sx:1+(1-a)*.2,sy:1-(1-a)*.22,jump:a*.9,hr:s*.5}}}
-  function drawDance(g,W,H,T,dt,al){if(al<=0)return;cast(W,H);g.globalAlpha=al;
+  function heartPath(g,s){g.beginPath();g.moveTo(0,s*.35);g.bezierCurveTo(-s*1.05,-s*.25,-s*.62,-s*1.02,0,-s*.5);g.bezierCurveTo(s*.62,-s*1.02,s*1.05,-s*.25,0,s*.35);g.closePath()}
+  function drawHeart(g,W,H,T,al){const b=T*TAU*1.05,p=1+.06*Math.max(0,Math.sin(b))**4,s=Math.min(W*.46,H*.23),cx=W/2,cy=H*.39;
+    g.save();g.translate(cx,cy);g.scale(p,p);g.globalAlpha=al;
+    g.globalCompositeOperation='lighter';const gl=g.createRadialGradient(0,-s*.25,0,0,-s*.25,s*1.3);gl.addColorStop(0,'rgba(255,80,120,.45)');gl.addColorStop(1,'rgba(255,80,120,0)');g.fillStyle=gl;g.fillRect(-s*1.4,-s*1.6,s*2.8,s*2.8);g.globalCompositeOperation='source-over';
+    heartPath(g,s*1.06);g.fillStyle='#fff';g.fill();heartPath(g,s);const f=g.createLinearGradient(0,-s,0,s*.4);f.addColorStop(0,'#ff6f93');f.addColorStop(1,'#c3203f');g.fillStyle=f;g.fill();
+    g.save();heartPath(g,s);g.clip();g.fillStyle='rgba(255,255,255,.22)';g.beginPath();g.ellipse(-s*.42,-s*.62,s*.22,s*.13,-.6,0,TAU);g.fill();g.restore();
+    const fs=s*.27;g.font=`700 ${fs}px Ruq, Mes, serif`;g.textAlign='center';g.textBaseline='middle';g.direction='rtl';g.fillStyle='#fff6ea';g.shadowColor='rgba(80,0,20,.8)';g.shadowBlur=8;g.shadowOffsetY=2;
+    g.fillText('سنة خير',0,-s*.44);g.fillText('يارب',0,-s*.12);g.restore();g.globalAlpha=1}
+  function drawDance(g,W,H,T,dt,al){if(al<=0)return;cast(W,H);drawHeart(g,W,H,T,al);g.globalAlpha=al;
     // heads bouncing around like balls
     const floor=H*.56;
     for(const q of bouncers){q.vy+=H*.9*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.r+=q.vr*dt;q.sq*=Math.exp(-dt*9);
